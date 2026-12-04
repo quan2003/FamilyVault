@@ -1,0 +1,596 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum LocationRegion {
+  VN
+  OVERSEAS
+}
+
+enum UserStatus {
+  ACTIVE
+  FROZEN
+  DISABLED
+}
+
+enum KeyOwnerType {
+  USER
+  VAULT
+}
+
+enum VaultStatus {
+  ACTIVE
+  FROZEN
+  ARCHIVED
+}
+
+enum MemberStatus {
+  ACTIVE
+  PENDING_LEAVE
+  LEFT
+  SUSPENDED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum SubFundCategory {
+  LIVING
+  EDUCATION
+  HEALTHCARE
+  EMERGENCY
+  SAVINGS
+}
+
+enum ProposalType {
+  UPDATE_LIMITS
+  UPDATE_ALLOCATION
+  UPDATE_PERMISSIONS
+  TRANSFER_PRIMARY_CONTRIBUTOR
+  CONFIRM_LEAVE_VAULT
+}
+
+enum ProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  BLOCKED
+}
+
+enum VoteDecision {
+  APPROVE
+  REJECT
+}
+
+enum CurrencyCode {
+  JPY
+  USD
+  VND
+}
+
+enum AllocationMode {
+  DEFAULT_RATIO
+  CUSTOM
+}
+
+enum SettlementMode {
+  SIMULATED_ANCHOR_PLUS_TESTNET
+  TESTNET_ONLY
+}
+
+enum ContributionStatus {
+  PENDING_ONCHAIN
+  CONFIRMED
+  FAILED
+}
+
+enum SpendType {
+  WITHDRAWAL
+  TRANSFER
+  MERCHANT_PAYMENT
+}
+
+enum ApprovalTier {
+  AUTO_WITHIN_LIMIT
+  CONTRIBUTOR_REQUIRED
+  CONSENSUS_2_OF_3
+  EMERGENCY_AUTO
+  EMERGENCY_OVER_LIMIT
+}
+
+enum SpendStatus {
+  PENDING_APPROVAL
+  APPROVED_EXECUTING
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  FAILED
+  BLOCKED
+}
+
+enum TransferStatus {
+  PENDING_APPROVAL
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  FAILED
+}
+
+enum LedgerTxType {
+  CONTRIBUTION
+  SPEND
+  EMERGENCY_SPEND
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum LedgerDirection {
+  CREDIT
+  DEBIT
+}
+
+enum LedgerStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  FAILED
+}
+
+enum StellarNetwork {
+  STELLAR_TESTNET
+}
+
+enum BlockchainSyncStatus {
+  PENDING_ONCHAIN
+  CONFIRMED
+  FAILED
+  NEEDS_RECONCILIATION
+}
+
+// ============================================================================
+// 19 TABLES (Aligned with docs/DATABASE_ERD.md & OD-01..OD-12)
+// ============================================================================
+
+// 1. users
+model User {
+  id             String         @id @default(uuid()) @db.Uuid
+  fullName       String         @map("full_name") @db.VarChar(120)
+  phoneNumber    String?        @unique @map("phone_number") @db.VarChar(20)
+  email          String?        @unique @map("email") @db.VarChar(255)
+  passwordHash   String         @map("password_hash") @db.VarChar(255)
+  locationRegion LocationRegion @map("location_region")
+  elderLargeFont Boolean        @default(false) @map("elder_large_font")
+  status         UserStatus     @default(ACTIVE)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  refreshTokens        RefreshToken[]
+  createdVaults        FamilyVault[]        @relation("VaultCreator")
+  vaultMemberships     VaultMember[]
+  sentInvitations      VaultInvitation[]    @relation("InvitedBy")
+  ruleProposals        RuleChangeProposal[] @relation("RuleProposer")
+  ruleVotes            RuleChangeVote[]
+  contributions        Contribution[]
+  spendRequests        SpendRequest[]
+  spendApprovals       SpendApproval[]
+  fundTransfers        FundTransfer[]
+  ledgerTransactions   Transaction[]
+  notifications        Notification[]
+
+  @@map("users")
+}
+
+// 2. refresh_tokens
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(255)
+  deviceInfo String?   @map("device_info") @db.VarChar(255)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// 3. custodial_keys (AES-256-GCM encrypted secrets, master key kept in env/KMS outside DB)
+model CustodialKey {
+  id                  String       @id @default(uuid()) @db.Uuid
+  ownerType           KeyOwnerType @map("owner_type")
+  ownerId             String       @map("owner_id") @db.Uuid
+  stellarPublicKey    String       @unique @map("stellar_public_key") @db.VarChar(56)
+  encryptedSecretKey  String       @map("encrypted_secret_key") @db.Text
+  encryptedDek        String       @map("encrypted_dek") @db.Text
+  iv                  String       @db.VarChar(32)
+  authTag             String       @map("auth_tag") @db.VarChar(32)
+  keyVersion          Int          @default(1) @map("key_version")
+  isFundedTestnet     Boolean      @default(false) @map("is_funded_testnet")
+  trustlineConfigured Boolean      @default(false) @map("trustline_configured")
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([ownerType, ownerId])
+  @@map("custodial_keys")
+}
+
+// 4. family_vaults
+model FamilyVault {
+  id                    String      @id @default(uuid()) @db.Uuid
+  name                  String      @db.VarChar(100)
+  createdByUserId       String      @map("created_by_user_id") @db.Uuid
+  stellarVaultPublicKey String      @unique @map("stellar_vault_public_key") @db.VarChar(56)
+  sorobanContractId     String      @map("soroban_contract_id") @db.VarChar(64)
+  status                VaultStatus @default(ACTIVE)
+  createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy         User                 @relation("VaultCreator", fields: [createdByUserId], references: [id])
+  members           VaultMember[]
+  invitations       VaultInvitation[]
+  subFunds          SubFund[]
+  rules             VaultRule?
+  ruleProposals     RuleChangeProposal[]
+  contributions     Contribution[]
+  spendRequests     SpendRequest[]
+  fundTransfers     FundTransfer[]
+  transactions      Transaction[]
+  blockchainRecords BlockchainRecord[]
+  notifications     Notification[]
+
+  @@map("family_vaults")
+}
+
+// 5. vault_members
+model VaultMember {
+  id                   String       @id @default(uuid()) @db.Uuid
+  vaultId              String       @map("vault_id") @db.Uuid
+  userId               String       @map("user_id") @db.Uuid
+  displayRole          String       @map("display_role") @db.VarChar(60)
+  isPrimaryContributor Boolean      @default(false) @map("is_primary_contributor")
+  canContribute        Boolean      @default(false) @map("can_contribute")
+  canRequestSpend      Boolean      @default(false) @map("can_request_spend")
+  canApprove           Boolean      @default(false) @map("can_approve")
+  canEmergencySpend    Boolean      @default(false) @map("can_emergency_spend")
+  canManageMembers     Boolean      @default(false) @map("can_manage_members")
+  status               MemberStatus @default(ACTIVE)
+  joinedAt             DateTime     @default(now()) @map("joined_at") @db.Timestamptz(6)
+  leftAt               DateTime?    @map("left_at") @db.Timestamptz(6)
+
+  vault FamilyVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([vaultId, userId])
+  @@index([userId])
+  @@map("vault_members")
+}
+
+// 6. vault_invitations
+model VaultInvitation {
+  id                  String           @id @default(uuid()) @db.Uuid
+  vaultId             String           @map("vault_id") @db.Uuid
+  invitedByUserId     String           @map("invited_by_user_id") @db.Uuid
+  inviteCode          String           @unique @map("invite_code") @db.VarChar(24)
+  proposedPermissions Json             @map("proposed_permissions")
+  status              InvitationStatus @default(PENDING)
+  acceptedByUserId    String?          @map("accepted_by_user_id") @db.Uuid
+  expiresAt           DateTime         @map("expires_at") @db.Timestamptz(6)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vault     FamilyVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  invitedBy User        @relation("InvitedBy", fields: [invitedByUserId], references: [id])
+
+  @@index([vaultId])
+  @@map("vault_invitations")
+}
+
+// 7. sub_funds (All monetary columns use BigInt VND; lockedPendingVnd implements concurrent reservation)
+model SubFund {
+  id                   String          @id @default(uuid()) @db.Uuid
+  vaultId              String          @map("vault_id") @db.Uuid
+  category             SubFundCategory
+  name                 String          @db.VarChar(80)
+  isActive             Boolean         @default(true) @map("is_active")
+  balanceVnd           BigInt          @default(0) @map("balance_vnd")
+  lockedPendingVnd     BigInt          @default(0) @map("locked_pending_vnd")
+  targetAmountVnd      BigInt?         @map("target_amount_vnd")
+  monthlyLimitVnd      BigInt?         @map("monthly_limit_vnd")
+  defaultAllocationPct Int             @map("default_allocation_pct") @db.SmallInt
+
+  vault         FamilyVault    @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  spendRequests SpendRequest[]
+  transfersFrom FundTransfer[] @relation("TransferFrom")
+  transfersTo   FundTransfer[] @relation("TransferTo")
+  transactions  Transaction[]
+
+  @@unique([vaultId, category])
+  @@map("sub_funds")
+}
+
+// 8. vault_rules
+model VaultRule {
+  id                      String   @id @default(uuid()) @db.Uuid
+  vaultId                 String   @unique @map("vault_id") @db.Uuid
+  perTxLimitVnd           BigInt   @default(500000) @map("per_tx_limit_vnd")
+  familyMonthlyLimitVnd   BigInt   @default(10000000) @map("family_monthly_limit_vnd")
+  emergencyPerTxLimitVnd  BigInt   @default(10000000) @map("emergency_per_tx_limit_vnd")
+  emergencyMonthlyLimitVnd BigInt  @default(10000000) @map("emergency_monthly_limit_vnd")
+  largeSpendThresholdVnd  BigInt   @default(5000000) @map("large_spend_threshold_vnd")
+  approvalTtlHours        Int      @default(24) @map("approval_ttl_hours")
+  accountingTimezone      String   @default("Asia/Ho_Chi_Minh") @map("accounting_timezone") @db.VarChar(40)
+  version                 Int      @default(1)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vault FamilyVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+
+  @@map("vault_rules")
+}
+
+// 9. rule_change_proposals
+model RuleChangeProposal {
+  id                          String         @id @default(uuid()) @db.Uuid
+  vaultId                     String         @map("vault_id") @db.Uuid
+  proposerUserId              String         @map("proposer_user_id") @db.Uuid
+  proposalType                ProposalType   @map("proposal_type")
+  summaryText                 String         @map("summary_text") @db.VarChar(255)
+  proposedPayload             Json           @map("proposed_payload")
+  eligibleApproverIdsSnapshot Json           @map("eligible_approver_ids_snapshot")
+  rulesVersion                Int            @map("rules_version")
+  requiredVotes               Int            @map("required_votes")
+  status                      ProposalStatus @default(PENDING)
+  expiresAt                   DateTime       @map("expires_at") @db.Timestamptz(6)
+  resolvedAt                  DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  createdAt                   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vault    FamilyVault      @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  proposer User             @relation("RuleProposer", fields: [proposerUserId], references: [id])
+  votes    RuleChangeVote[]
+
+  @@index([vaultId, status])
+  @@map("rule_change_proposals")
+}
+
+// 10. rule_change_votes
+model RuleChangeVote {
+  id          String       @id @default(uuid()) @db.Uuid
+  proposalId  String       @map("proposal_id") @db.Uuid
+  voterUserId String       @map("voter_user_id") @db.Uuid
+  decision    VoteDecision
+  reason      String?      @db.Text
+  votedAt     DateTime     @default(now()) @map("voted_at") @db.Timestamptz(6)
+
+  proposal RuleChangeProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  voter    User               @relation(fields: [voterUserId], references: [id])
+
+  @@unique([proposalId, voterUserId])
+  @@map("rule_change_votes")
+}
+
+// 11. fx_quotes (Simulated FX for MVP)
+model FxQuote {
+  id             String       @id @default(uuid()) @db.Uuid
+  sourceCurrency CurrencyCode @map("source_currency")
+  targetCurrency String       @default("VND") @map("target_currency") @db.VarChar(10)
+  fxRate         Decimal      @map("fx_rate") @db.Decimal(18, 6)
+  feeAmountVnd   BigInt       @default(0) @map("fee_amount_vnd")
+  isSimulated    Boolean      @default(true) @map("is_simulated")
+  quotedAt       DateTime     @default(now()) @map("quoted_at") @db.Timestamptz(6)
+  expiresAt      DateTime     @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  contributions Contribution[]
+
+  @@map("fx_quotes")
+}
+
+// 12. contributions
+model Contribution {
+  id                       String             @id @default(uuid()) @db.Uuid
+  vaultId                  String             @map("vault_id") @db.Uuid
+  contributorUserId        String             @map("contributor_user_id") @db.Uuid
+  fxQuoteId                String?            @map("fx_quote_id") @db.Uuid
+  sourceCurrency           CurrencyCode       @map("source_currency")
+  sourceAmountMinor        BigInt             @map("source_amount_minor")
+  fxRate                   Decimal            @map("fx_rate") @db.Decimal(18, 6)
+  fxQuoteTimestamp         DateTime           @map("fx_quote_timestamp") @db.Timestamptz(6)
+  feeAmountVnd             BigInt             @default(0) @map("fee_amount_vnd")
+  creditedVndAmount        BigInt             @map("credited_vnd_amount")
+  testAssetAmountBaseUnits BigInt             @map("test_asset_amount_base_units")
+  allocationMode           AllocationMode     @map("allocation_mode")
+  allocationBreakdown      Json               @map("allocation_breakdown")
+  settlementMode           SettlementMode     @map("settlement_mode")
+  idempotencyKey           String             @unique @map("idempotency_key") @db.Uuid
+  status                   ContributionStatus
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vault       FamilyVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  contributor User        @relation(fields: [contributorUserId], references: [id])
+  fxQuote     FxQuote?    @relation(fields: [fxQuoteId], references: [id])
+
+  @@index([vaultId, createdAt(sort: Desc)])
+  @@map("contributions")
+}
+
+// 13. spend_requests
+model SpendRequest {
+  id                          String       @id @default(uuid()) @db.Uuid
+  vaultId                     String       @map("vault_id") @db.Uuid
+  subFundId                   String       @map("sub_fund_id") @db.Uuid
+  requesterUserId             String       @map("requester_user_id") @db.Uuid
+  amountVnd                   BigInt       @map("amount_vnd")
+  purpose                     String       @db.VarChar(255)
+  spendType                   SpendType    @default(MERCHANT_PAYMENT) @map("spend_type")
+  recipientInfo               String?      @map("recipient_info") @db.VarChar(255)
+  receiptImageUrl             String?      @map("receipt_image_url") @db.Text
+  isEmergency                 Boolean      @default(false) @map("is_emergency")
+  approvalTier                ApprovalTier @map("approval_tier")
+  requiredApprovals           Int          @default(0) @map("required_approvals")
+  requiresContributorApproval Boolean      @default(false) @map("requires_contributor_approval")
+  eligibleApproverIdsSnapshot Json         @map("eligible_approver_ids_snapshot")
+  rulesVersion                Int          @map("rules_version")
+  status                      SpendStatus
+  blockedReason               String?      @map("blocked_reason") @db.VarChar(255)
+  idempotencyKey              String       @unique @map("idempotency_key") @db.Uuid
+  expiresAt                   DateTime?    @map("expires_at") @db.Timestamptz(6)
+  resolvedAt                  DateTime?    @map("resolved_at") @db.Timestamptz(6)
+  createdAt                   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vault     FamilyVault     @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  subFund   SubFund         @relation(fields: [subFundId], references: [id])
+  requester User            @relation(fields: [requesterUserId], references: [id])
+  approvals SpendApproval[]
+
+  @@index([vaultId, status, createdAt(sort: Desc)])
+  @@map("spend_requests")
+}
+
+// 14. spend_approvals
+model SpendApproval {
+  id             String       @id @default(uuid()) @db.Uuid
+  spendRequestId String       @map("spend_request_id") @db.Uuid
+  approverUserId String       @map("approver_user_id") @db.Uuid
+  decision       VoteDecision
+  comment        String?      @db.Text
+  votedAt        DateTime     @default(now()) @map("voted_at") @db.Timestamptz(6)
+
+  spendRequest SpendRequest @relation(fields: [spendRequestId], references: [id], onDelete: Cascade)
+  approver     User         @relation(fields: [approverUserId], references: [id])
+
+  @@unique([spendRequestId, approverUserId])
+  @@map("spend_approvals")
+}
+
+// 15. fund_transfers
+model FundTransfer {
+  id              String         @id @default(uuid()) @db.Uuid
+  vaultId         String         @map("vault_id") @db.Uuid
+  fromSubFundId   String         @map("from_sub_fund_id") @db.Uuid
+  toSubFundId     String         @map("to_sub_fund_id") @db.Uuid
+  requesterUserId String         @map("requester_user_id") @db.Uuid
+  amountVnd       BigInt         @map("amount_vnd")
+  reason          String         @db.VarChar(255)
+  status          TransferStatus
+  idempotencyKey  String         @unique @map("idempotency_key") @db.Uuid
+  expiresAt       DateTime?      @map("expires_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vault       FamilyVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  fromSubFund SubFund     @relation("TransferFrom", fields: [fromSubFundId], references: [id])
+  toSubFund   SubFund     @relation("TransferTo", fields: [toSubFundId], references: [id])
+  requester   User        @relation(fields: [requesterUserId], references: [id])
+
+  @@index([vaultId, createdAt(sort: Desc)])
+  @@map("fund_transfers")
+}
+
+// 16. transactions (Unified ledger for history & reports)
+model Transaction {
+  id            String          @id @default(uuid()) @db.Uuid
+  vaultId       String          @map("vault_id") @db.Uuid
+  subFundId     String?         @map("sub_fund_id") @db.Uuid
+  actorUserId   String          @map("actor_user_id") @db.Uuid
+  txType        LedgerTxType    @map("tx_type")
+  direction     LedgerDirection
+  amountVnd     BigInt          @map("amount_vnd")
+  title         String          @db.VarChar(150)
+  referenceType String          @map("reference_type") @db.VarChar(40)
+  referenceId   String          @map("reference_id") @db.Uuid
+  status        LedgerStatus
+  occurredAt    DateTime        @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  vault            FamilyVault       @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  subFund          SubFund?          @relation(fields: [subFundId], references: [id])
+  actor            User              @relation(fields: [actorUserId], references: [id])
+  blockchainRecord BlockchainRecord?
+
+  @@index([vaultId, occurredAt(sort: Desc)])
+  @@index([subFundId, occurredAt(sort: Desc)])
+  @@map("transactions")
+}
+
+// 17. blockchain_records
+model BlockchainRecord {
+  id                       String               @id @default(uuid()) @db.Uuid
+  vaultId                  String               @map("vault_id") @db.Uuid
+  transactionId            String?              @unique @map("transaction_id") @db.Uuid
+  referenceType            String               @map("reference_type") @db.VarChar(40)
+  referenceId              String               @map("reference_id") @db.Uuid
+  network                  StellarNetwork       @default(STELLAR_TESTNET)
+  assetCode                String               @default("FVND") @map("asset_code") @db.VarChar(12)
+  assetIssuer              String               @map("asset_issuer") @db.VarChar(56)
+  testAssetAmountBaseUnits BigInt?              @map("test_asset_amount_base_units")
+  txHash                   String?              @unique @map("tx_hash") @db.VarChar(64)
+  ledgerSequence           BigInt?              @map("ledger_sequence")
+  sorobanContractId        String?              @map("soroban_contract_id") @db.VarChar(64)
+  operationName            String               @map("operation_name") @db.VarChar(60)
+  isSimulatedFiatLeg       Boolean              @default(true) @map("is_simulated_fiat_leg")
+  syncStatus               BlockchainSyncStatus @map("sync_status")
+  retryCount               Int                  @default(0) @map("retry_count")
+  lastError                String?              @map("last_error") @db.Text
+  confirmedAt              DateTime?            @map("confirmed_at") @db.Timestamptz(6)
+  createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vault       FamilyVault  @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id])
+
+  @@index([vaultId, syncStatus])
+  @@map("blockchain_records")
+}
+
+// 18. notifications
+model Notification {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  vaultId       String?  @map("vault_id") @db.Uuid
+  notifType     String   @map("notif_type") @db.VarChar(50)
+  title         String   @db.VarChar(140)
+  body          String   @db.Text
+  deepLinkRoute String?  @map("deep_link_route") @db.VarChar(120)
+  isRead        Boolean  @default(false) @map("is_read")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vault FamilyVault? @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+// 19. audit_logs (Append-only)
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  vaultId     String?  @map("vault_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(80)
+  entityType  String   @map("entity_type") @db.VarChar(50)
+  entityId    String?  @map("entity_id") @db.Uuid
+  beforeState Json?    @map("before_state")
+  afterState  Json?    @map("after_state")
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  userAgent   String?  @map("user_agent") @db.VarChar(255)
+  txHash      String?  @map("tx_hash") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([vaultId, createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+

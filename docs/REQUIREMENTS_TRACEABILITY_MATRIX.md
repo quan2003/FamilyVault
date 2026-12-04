@@ -1,0 +1,49 @@
+# REQUIREMENTS TRACEABILITY MATRIX (RTM) — FAMILYVAULT
+
+> Ma trận truy vết đầy đủ từ **Yêu cầu nghiệp vụ (FR/BR)** -> **Màn hình UI** -> **Module Backend** -> **API** -> **Bảng Database** -> **Hàm Smart Contract** -> **Test Case**.
+
+| Yêu cầu (SRS) | Quy tắc (BR) | Màn hình UI | Module Backend | API Endpoint | Bảng Database | Smart Contract | Test Case | Phạm vi |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `FR-AUTH-01` Đăng ký & Ví lưu ký | `BR-01` | `SCR-02` | `AuthModule`, `BlockchainModule` | `API-AUTH-01` | `users`, `custodial_keys` | — *(tạo keypair Testnet)* | `TC-AUTH-01` | MVP |
+| `FR-AUTH-02` Đăng nhập & JWT Rotation | `BR-20` | `SCR-01` | `AuthModule`, `AuditModule` | `API-AUTH-02`, `API-AUTH-04`, `API-AUTH-05` | `users`, `refresh_tokens`, `audit_logs` | — | `TC-AUTH-02`, `TC-AUTH-03`, `TC-SEC-01` | MVP |
+| `FR-AUTH-03` OTP & Quên mật khẩu | — | `SCR-17`, `SCR-18` | `AuthModule` | `API-AUTH-03` | `users`, `audit_logs` | — | `TC-AUTH-01` *(mở rộng)* | MVP (Mock) / Nâng cao |
+| `FR-AUTH-04` Hồ sơ & Cỡ chữ lớn | — | `SCR-25` | `UsersModule` | `API-AUTH-06` | `users` | — | `TC-UI-01` | MVP |
+| `FR-AUTH-05` 2FA & Sinh trắc học | `BR-20` | `SCR-25` | `AuthModule` | `— (Phase 6+)` | `users` | — | `— (Phase 6+)` | Nâng cao |
+| `FR-VAULT-01` Tạo quỹ & 5 quỹ thành phần | `BR-06`, `BR-07` | `SCR-03` | `VaultsModule`, `BlockchainModule` | `API-VAULT-01` | `family_vaults`, `vault_members`, `sub_funds`, `vault_rules`, `custodial_keys`, `blockchain_records` | `SC-01` (`initialize_vault`) | `TC-VAULT-01` | MVP |
+| `FR-VAULT-02` Mời & Tham gia QR/Mã mời | `BR-05` | `SCR-04`, `SCR-19` | `MembersModule` | `API-VAULT-05`, `API-VAULT-06` | `vault_invitations`, `vault_members`, `audit_logs` | `SC-02` (`update_members`) | `TC-VAULT-01`, `TC-VAULT-02` | MVP |
+| `FR-VAULT-03` Chuyển đổi quỹ gia đình | `BR-02` | `SCR-05`, `SCR-25` | `VaultsModule` | `API-VAULT-02`, `API-VAULT-03` | `family_vaults`, `vault_members` | — | `TC-VAULT-02` | MVP |
+| `FR-VAULT-04` Trang chủ & Chi tiết 5 quỹ | `BR-06`, `BR-07` | `SCR-05`, `SCR-06` | `VaultsModule` | `API-VAULT-03`, `API-VAULT-04` | `sub_funds`, `vault_rules`, `transactions` | `SC-12` (`get_vault_state`) | `TC-UI-01` | MVP |
+| `FR-VAULT-05` Quản lý thành viên & Phân quyền | `BR-02`, `BR-03` | `SCR-15`, `SCR-30` | `MembersModule`, `AuditModule` | `API-VAULT-07`, `API-VAULT-08` | `vault_members`, `rule_change_proposals`, `audit_logs` | `SC-02` (`update_members`) | `TC-VAULT-02` | MVP |
+| `FR-VAULT-06` Rời quỹ & Bàn giao chính | `BR-04` | `SCR-28` | `MembersModule`, `RulesModule` | `API-VAULT-09` | `vault_members`, `rule_change_proposals`, `spend_requests` | `SC-02` (`update_members`) | `TC-VAULT-03` | MVP / Nâng cao |
+| `FR-CONT-01` Nhập đóng góp & FX mô phỏng | `BR-09` | `SCR-07` | `ContributionsModule` | `API-CONTRIB-01` | `fx_quotes` | — | `TC-CONT-01` | MVP |
+| `FR-CONT-02` Phân bổ đủ 100% vào các quỹ | `BR-08` | `SCR-08` | `ContributionsModule` | `API-CONTRIB-02` | `sub_funds`, `contributions` | `SC-04` (`record_contribution`) | `TC-CONT-01`, `TC-CONT-02` | MVP |
+| `FR-CONT-03` Xác nhận & Ghi nhận Testnet | `BR-09`, `BR-17` | `SCR-09`, `SCR-10` | `ContributionsModule`, `BlockchainModule`, `NotificationsModule` | `API-CONTRIB-02` | `contributions`, `sub_funds`, `transactions`, `blockchain_records`, `notifications`, `audit_logs` | `SC-04` (`record_contribution`) | `TC-CONT-01`, `TC-CONT-03` | MVP |
+| `FR-CONT-04` Nạp tiền thật qua Anchor | `BR-09` | `SCR-07..10` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | Tương lai |
+| `FR-SPEND-01` Gửi yêu cầu chi tiêu | `BR-10`, `BR-12`, `BR-17` | `SCR-11`, `SCR-12` | `SpendsModule` | `API-SPEND-01`, `API-SPEND-02` | `spend_requests`, `sub_funds`, `transactions`, `audit_logs` | `SC-05` (`create_spend_proposal`) | `TC-SPEND-01`, `TC-SPEND-02`, `TC-SPEND-04` | MVP |
+| `FR-SPEND-02` Chi tiêu trong hạn mức (Auto) | `BR-10` | `SCR-11`, `SCR-27` | `SpendsModule`, `BlockchainModule` | `API-SPEND-01` | `spend_requests`, `sub_funds`, `transactions`, `blockchain_records` | `SC-05` + `SC-08` (`execute_spend`) | `TC-SPEND-01` | MVP |
+| `FR-SPEND-03` Phê duyệt & Đồng thuận 2/3 | `BR-10`, `BR-11`, `BR-14` | `SCR-20`, `SCR-21` | `ApprovalsModule`, `BlockchainModule`, `NotificationsModule` | `API-SPEND-03`, `API-SPEND-04`, `API-SPEND-05` | `spend_requests`, `spend_approvals`, `sub_funds`, `transactions`, `blockchain_records`, `notifications`, `audit_logs` | `SC-06` (`approve_spend`), `SC-07` (`reject_spend`), `SC-08` (`execute_spend`) | `TC-SPEND-02`, `TC-SPEND-03`, `TC-CHAIN-02` | MVP |
+| `FR-SPEND-04` Hết hạn 24h & Hoàn khóa số dư | `BR-13` | `SCR-12`, `SCR-13`, `SCR-20` | `ApprovalsModule` (Scheduler) | `API-SPEND-03` | `spend_requests`, `sub_funds`, `transactions`, `notifications` | `SC-11` (`expire_proposal`) | `TC-SPEND-05` | MVP |
+| `FR-SPEND-05` Chi tiêu khẩn cấp | `BR-10` | `SCR-11`, `SCR-27` | `SpendsModule`, `BlockchainModule`, `NotificationsModule` | `API-SPEND-01` | `spend_requests`, `sub_funds`, `transactions`, `blockchain_records`, `notifications`, `audit_logs` | `SC-09` (`execute_emergency_spend`) | `TC-SPEND-06` | MVP |
+| `FR-SPEND-06` Điều chuyển giữa các quỹ | `BR-15` | `SCR-23` | `TransfersModule`, `BlockchainModule` | `API-TRANSFER-01`, `API-TRANSFER-02` | `fund_transfers`, `sub_funds`, `transactions`, `blockchain_records` | `SC-10` (`transfer_subfund`) | `TC-SPEND-04` *(mở rộng)* | MVP |
+| `FR-SPEND-07` Thanh toán nhà cung cấp y tế | — | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | Tương lai |
+| `FR-RULE-01..03` Xem, Đề xuất & Biểu quyết Quy tắc | `BR-11`, `BR-16` | `SCR-16` | `RulesModule`, `BlockchainModule` | `API-RULE-01`, `API-RULE-02`, `API-RULE-03` | `vault_rules`, `rule_change_proposals`, `rule_change_votes`, `sub_funds`, `blockchain_records`, `audit_logs` | `SC-03` (`update_rules`) | `TC-RULE-01` | MVP |
+| `FR-HIST-01` Lịch sử giao dịch & Bộ lọc | `BR-07` | `SCR-13` | `HistoryModule` | `API-HIST-01` | `transactions`, `sub_funds` | — | `TC-UI-01` | MVP |
+| `FR-HIST-02` Chi tiết giao dịch & Kỹ thuật | `BR-09` | `SCR-14` | `HistoryModule` | `API-HIST-02` | `transactions`, `spend_approvals`, `blockchain_records` | — | `TC-UI-01` | MVP |
+| `FR-HIST-03` Báo cáo tài chính gia đình | — | `SCR-24` | `ReportsModule` | `API-HIST-03` | `transactions`, `contributions`, `sub_funds` | — | `TC-UI-01` | MVP / Nâng cao |
+| `FR-HIST-04` Trung tâm Thông báo | — | `SCR-22` | `NotificationsModule` | `API-NOTIF-01` | `notifications` | — | `TC-UI-01` | MVP (In-app) / Nâng cao (FCM) |
+| `FR-CHAIN-01..04` Ví Testnet, Soroban & Đối soát | `BR-09`, `BR-18`, `BR-19` | `SCR-10`, `SCR-14`, `SCR-26` | `BlockchainModule` | `API-CHAIN-01`, `API-CHAIN-02` | `custodial_keys`, `blockchain_records` | `SC-01..SC-12` | `TC-CHAIN-01`, `TC-CHAIN-02` | MVP |
+| `FR-SEC-01` Nhật ký Kiểm toán (Audit Log) | `BR-20` | `SCR-29` | `AuditModule` | `API-AUDIT-01` | `audit_logs` | — | `TC-SEC-01` | MVP |
+| `FR-SEC-02` Khóa khẩn cấp tài khoản | `BR-20` | `SCR-25`, `SCR-15` | `AuthModule`, `MembersModule` | `— (Phase 6+)` | `users`, `refresh_tokens`, `vault_members`, `audit_logs` | `SC-02` | `— (Phase 6+)` | Nâng cao |
+| `FR-SEC-03` Cổng Quản trị Web Admin | — | `apps/admin` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | Tương lai |
+
+### Truy vết Yêu cầu Phi chức năng (NFR -> Cơ chế kỹ thuật & Kiểm thử)
+| NFR | Cơ chế thực thi | Tài liệu chi tiết | Kiểm thử |
+| :--- | :--- | :--- | :--- |
+| `NFR-SEC-01` Bảo mật Custodial Key | AES-256-GCM Envelope Encryption trong `custodial_keys`, không đưa secret xuống Mobile | `SECURITY_DESIGN.md` | `TC-AUTH-01`, `TC-SEC-01` |
+| `NFR-SEC-02` Chính xác tiền tệ | `BigInt` PostgreSQL/TypeScript/Dart, `i128` Soroban (`checked_*`) | `DATABASE_ERD.md`, `SMART_CONTRACT_SPEC.md` | `TC-CONT-01` |
+| `NFR-SEC-03` Cách ly quyền truy cập | `VaultPermissionGuard` kiểm tra `user_id` từ JWT thuộc `vault_id` | `SECURITY_DESIGN.md`, `API_SPECIFICATION.md` | `TC-VAULT-02` |
+| `NFR-SEC-04` Race Condition & Idempotency | `SELECT ... FOR UPDATE` + `Idempotency-Key` + `ProposalAlreadyExecuted` | `BLOCKCHAIN_DESIGN.md`, `SECURITY_DESIGN.md` | `TC-CONT-03`, `TC-SPEND-04` |
+| `NFR-SEC-05..06` Log Redaction & Synthetic Data | Pino/Winston redact rules, seed data tổng hợp, chỉ dùng Testnet | `SECURITY_DESIGN.md`, `TEST_PLAN.md` | `TC-SEC-01` |
+| `NFR-REL-01` Đồng bộ DB ↔ Stellar | `NEEDS_RECONCILIATION` + `ReconciliationService` Worker | `BLOCKCHAIN_DESIGN.md` | `TC-CHAIN-01` |
+| `NFR-UX-01..03` Elder-friendly & 5 States & i18n | `FvTheme`, cỡ chữ >= 15sp, `FvStateView`, ARB i18n, Android + iOS-ready | `DESIGN_SYSTEM.md`, `SCREEN_INVENTORY.md` | `TC-UI-01` |
+

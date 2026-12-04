@@ -1,0 +1,55 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Environment & Secrets (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+.stellar/
+
+# Node / NestJS
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+coverage/
+**/coverage/
+*.tsbuildinfo
+
+# Flutter / Dart
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+**/build/
+*.apk
+*.aab
+*.ipa
+*.iml
+
+# Rust / Soroban
+target/
+**/target/
+**/*.wasm
+!**/fixtures/*.wasm
+
+# Extracted temporary reference cache
+references/figma_extracted/
+_tmp*/
+logs/
+*.log
+
