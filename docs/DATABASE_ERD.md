@@ -3,7 +3,7 @@
 > **Hệ quản trị CSDL:** PostgreSQL 16 (Dockerized)  
 > **ORM:** Prisma (`apps/backend/prisma/schema.prisma`)  
 > **Quy ước tiền tệ:** Toàn bộ số tiền `VND` lưu bằng **`BIGINT` (Int64)** (không dùng `FLOAT`/`DOUBLE`). Tỷ giá FX lưu bằng `DECIMAL(18, 6)` chỉ dùng tại thời điểm quy đổi quote.  
-> **Tổng số bảng:** **19 bảng** chuẩn hóa 3NF (đã rà soát tính cần thiết cho MVP: tất cả 19 bảng đều phục vụ trực tiếp cho Auth + Custodial KMS tách biệt, Quỹ gia đình + 5 Quỹ thành phần có Reservation `locked_pending_vnd`, Governance Rules/Votes, Sổ cái giao dịch, Đối soát Stellar Testnet, Thông báo & Audit Log; không có bảng thừa).
+> **Tổng số bảng:** **20 bảng Phase 2** (nâng cấp từ 19 bảng Phase 1 bằng cách bổ sung `recovery_codes` cho bảo mật khôi phục tài khoản thay thế hoàn toàn OTP SMS) + **4 bảng mở rộng Phase 6** (`healthcare_products`, `cart_items`, `purchase_requests`, `orders`).
 
 ---
 
@@ -33,26 +33,34 @@ erDiagram
 
 ---
 
-## 2. Đặc tả chi tiết 18 bảng dữ liệu
+## 2. Đặc tả chi tiết Bảng dữ liệu
 
-### 2.1. Nhóm Tài khoản & Lưu ký (`users`, `refresh_tokens`, `custodial_keys`)
+### 2.1. Nhóm Tài khoản, Phiên & Lưu ký (`users`, `refresh_tokens`, `recovery_codes`, `custodial_keys`)
 
 1. **`users`**
    - `id` (`UUID`, PK)
    - `full_name` (`VARCHAR(120)`, NOT NULL)
-   - `phone_number` (`VARCHAR(20)`, UNIQUE, NULLABLE nếu dùng email)
-   - `email` (`VARCHAR(255)`, UNIQUE, NULLABLE — ràng buộc `CHECK (phone_number IS NOT NULL OR email IS NOT NULL)`)
-   - `password_hash` (`VARCHAR(255)`, NOT NULL — Argon2id/bcrypt)
+   - `email` (`VARCHAR(255)`, UNIQUE, NOT NULL — định danh đăng ký/đăng nhập chính; tài khoản cũ Phase 1 vẫn tương thích)
+   - `phone_number` (`VARCHAR(20)`, UNIQUE, NULLABLE — thông tin liên hệ tùy chọn, không dùng OTP)
+   - `password_hash` (`VARCHAR(255)`, NOT NULL — bcrypt/Argon2id)
    - `location_region` (`ENUM('VN', 'OVERSEAS')`, NOT NULL — gợi ý UX, không khóa quyền)
    - `elder_large_font` (`BOOLEAN`, DEFAULT `false`)
+   - `recovery_failed_attempts` (`INT`, DEFAULT `0`), `recovery_locked_until` (`TIMESTAMPTZ`, NULLABLE)
    - `status` (`ENUM('ACTIVE', 'FROZEN', 'DISABLED')`, DEFAULT `'ACTIVE'`)
    - `created_at`, `updated_at` (`TIMESTAMPTZ`)
 
-2. **`refresh_tokens`**
+2. **`refresh_tokens`** *(Quản lý & thu hồi phiên đăng nhập)*
    - `id` (`UUID`, PK), `user_id` (`UUID`, FK -> `users.id`)
    - `token_hash` (`VARCHAR(255)`, UNIQUE, NOT NULL — SHA-256 của refresh token)
-   - `device_info` (`VARCHAR(255)`), `expires_at` (`TIMESTAMPTZ`, NOT NULL), `revoked_at` (`TIMESTAMPTZ`, NULLABLE)
-   - `created_at` (`TIMESTAMPTZ`)
+   - `device_info` (`VARCHAR(255)`), `ip_address` (`VARCHAR(45)`, NULLABLE), `last_used_at` (`TIMESTAMPTZ`, NULLABLE)
+   - `expires_at` (`TIMESTAMPTZ`, NOT NULL), `revoked_at` (`TIMESTAMPTZ`, NULLABLE), `created_at` (`TIMESTAMPTZ`)
+
+2b. **`recovery_codes`** *(Bảng 20 — Mã khôi phục tài khoản một lần, không OTP SMS)*
+   - `id` (`UUID`, PK), `user_id` (`UUID`, FK -> `users.id`)
+   - `code_hash` (`VARCHAR(255)`, NOT NULL — SHA-256 salted hash)
+   - `batch_id` (`UUID`, NOT NULL)
+   - `used_at` (`TIMESTAMPTZ`, NULLABLE), `revoked_at` (`TIMESTAMPTZ`, NULLABLE), `created_at` (`TIMESTAMPTZ`)
+   - Index: `(user_id, used_at, revoked_at)`
 
 3. **`custodial_keys`** *(Không bao giờ đưa ra API response)*
    - `id` (`UUID`, PK)
@@ -155,7 +163,8 @@ erDiagram
     - `allocation_mode` (`ENUM('DEFAULT_RATIO', 'CUSTOM')`, NOT NULL)
     - `allocation_breakdown` (`JSONB`, NOT NULL — danh sách `{sub_fund_id, pct, vnd_amount}`)
     - `settlement_mode` (`ENUM('SIMULATED_ANCHOR_PLUS_TESTNET', 'TESTNET_ONLY')`, NOT NULL)
-    - `idempotency_key` (`UUID`, UNIQUE, NOT NULL), `status` (`ENUM('PENDING_ONCHAIN', 'CONFIRMED', 'FAILED')`, NOT NULL)
+    - `idempotency_key` (`UUID`, UNIQUE, NOT NULL), `status` (`ENUM('CREATED', 'SUBMITTING', 'PENDING_CONFIRMATION', 'CONFIRMED', 'FAILED', 'RECONCILIATION_REQUIRED')`, NOT NULL)
+    - `stellar_tx_hash` (`VARCHAR(64)`, NULLABLE)
     - `created_at` (`TIMESTAMPTZ`)
 
 13. **`spend_requests`**
@@ -209,7 +218,7 @@ erDiagram
     - `tx_hash` (`VARCHAR(64)`, UNIQUE, NULLABLE)
     - `ledger_sequence` (`BIGINT`, NULLABLE), `soroban_contract_id` (`VARCHAR(64)`, NULLABLE)
     - `operation_name` (`VARCHAR(60)`, NOT NULL), `is_simulated_fiat_leg` (`BOOLEAN`, DEFAULT `true`)
-    - `sync_status` (`ENUM('PENDING_ONCHAIN', 'CONFIRMED', 'FAILED', 'NEEDS_RECONCILIATION')`, NOT NULL)
+    - `sync_status` (`ENUM('CREATED', 'SUBMITTING', 'PENDING_CONFIRMATION', 'CONFIRMED', 'FAILED', 'RECONCILIATION_REQUIRED')`, NOT NULL)
     - `retry_count` (`INT`, DEFAULT `0`), `last_error` (`TEXT`, NULLABLE)
     - `confirmed_at` (`TIMESTAMPTZ`, NULLABLE), `created_at` (`TIMESTAMPTZ`), `updated_at` (`TIMESTAMPTZ`)
 
@@ -228,6 +237,6 @@ erDiagram
     - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
     - Index: `(vault_id, created_at DESC)`, `(actor_user_id, created_at DESC)`
 
-> [!IMPORTANT]
-> **Lưu ý số bảng:** Khi gom tài liệu tổng quan ban đầu dự kiến 18 bảng, việc tách riêng `custodial_keys` thành bảng độc lập nâng tổng số bảng lên **19 bảng** nhằm cách ly tuyệt đối thông tin mã hóa Private Key khỏi các bảng nghiệp vụ `users` và `family_vaults`.
+> [!NOTE]
+> **Mở rộng Phase 6 (Healthcare Marketplace):** Sẽ bổ sung 4 bảng `healthcare_products`, `cart_items`, `purchase_requests`, `orders` liên kết khóa ngoại trực tiếp tới `family_vaults` và `spend_requests` để bảo đảm mọi đơn hàng đều đi qua đồng thuận `2/3` và `FamilyVaultContract`.
 

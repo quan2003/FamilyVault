@@ -90,7 +90,13 @@ sequenceDiagram
 - Trong MVP, Backend quản lý khóa lưu ký (mã hóa AES-256-GCM với Master Key tách khỏi DB) và thay mặt thành viên gửi chữ ký ủy quyền sau khi xác thực JWT + RBAC. Do đó, hệ thống là **Custodial Demo kết hợp kiểm soát quy tắc trên Soroban Smart Contract**, không tuyên bố là non-custodial hay phi tập trung hoàn toàn.
 
 ### Nguyên tắc chống giải ngân trùng lặp & giữ nguyên tính toàn vẹn
-1. **Không giữ DB Lock qua HTTP call tới Blockchain:** Khóa dòng chỉ giữ trong phạm vi DB transaction ngắn (`PENDING` -> `APPROVED_EXECUTING`), sau đó gửi giao dịch Stellar; nếu xác nhận thành công mới trừ `balance_vnd` và đánh dấu `CONFIRMED`.
+- **Không giữ DB Lock qua HTTP call tới Blockchain:** Khóa dòng chỉ giữ trong phạm vi DB transaction ngắn (`CREATED` -> `SUBMITTING`), sau đó gửi giao dịch Stellar; nếu xác nhận thành công mới trừ/cộng `balance_vnd` và đánh dấu `CONFIRMED`.
+- **State Machine 6 trạng thái bắt buộc:**
+  - `CREATED` -> `SUBMITTING` -> `PENDING_CONFIRMATION` -> `CONFIRMED` | `FAILED` | `RECONCILIATION_REQUIRED`.
+  - Tuyệt đối không gửi lại giao dịch mới một cách mù quáng khi chưa truy vấn trạng thái `tx_hash` cũ trên Horizon / Soroban RPC.
+- **Lưu giữ `FVND` SAC thực tế trong Smart Contract (v2.0.0):**
+  - Khi gọi `record_contribution`, `FamilyVaultContract` trực tiếp gọi `token::Client(fvnd_asset_sac).transfer(&funding_source, &contract_address, &base_units)` để chuyển tài sản `FVND` thực tế vào contract lưu giữ.
+  - `ReconciliationService` đối soát 3 chiều: `PostgreSQL sub_funds SUM(balance_vnd)` == `Soroban VaultRecord SUM(balance)` == `FVND SAC balance_of(contract_address) / 10_000_000`.
 2. **Idempotency kép:**
    - Tầng Backend: kiểm tra `idempotency_key` duy nhất.
    - Tầng Soroban: lưu `proposal_id` kèm trạng thái `Executed` trong storage; nếu gọi `execute_spend` lần 2 cho cùng `proposal_id`, Smart Contract lập tức trả lỗi `ProposalAlreadyExecuted`.

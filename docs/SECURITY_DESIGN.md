@@ -22,7 +22,11 @@
 
 | Lớp bảo vệ | Cơ chế áp dụng |
 | :--- | :--- |
-| **Mật khẩu** | Hash bằng `Argon2id` (hoặc `bcrypt` cost >= 12), yêu cầu tối thiểu 8 ký tự, rate-limit brute-force đăng nhập (`5 lần sai / 15 phút`). |
+| **Mật khẩu** | Hash bằng `bcryptjs` (`cost = 12`) hoặc `Argon2id`, tối thiểu 8 ký tự. Đăng nhập chính bằng **Email + Password**; không dùng OTP SMS. Chống brute-force đăng nhập (`5 lần sai / 15 phút`). |
+| **Recovery Code một lần** | Sinh 8 mã ngẫu nhiên bằng CSPRNG (`crypto.randomBytes`), hiển thị 1 lần duy nhất cho người dùng, lưu dưới dạng **SHA-256 + salt / Argon2 hash** trong `recovery_codes`. Giới hạn số lần thử (`tối đa 5 lần sai`), đánh dấu `used_at` ngay khi dùng, và **thu hồi toàn bộ `refresh_tokens` cũ** khi khôi phục thành công. |
+| **Re-authentication** | Thao tác bảo mật nhạy cảm (tạo lại Recovery Codes, thu hồi toàn bộ phiên khác, đổi mật khẩu) bắt buộc xác thực lại mật khẩu hiện tại (`POST /auth/reauth` hoặc gửi kèm `currentPassword`). |
+| **Admin Guardrail** | Admin hệ thống (Web Admin) **không có quyền** đặt lại mật khẩu người dùng tùy ý, không được bỏ qua xác minh tài khoản và không được sửa số dư hay bỏ qua quy tắc phê duyệt. |
+| **Sinh trắc học (Phase 5)** | Chỉ phục vụ mở khóa cục bộ trên thiết bị, **không bao giờ thay thế** JWT, RBAC hay kiểm tra ủy quyền giao dịch ở Backend. |
 | **JWT & Refresh Token** | Access Token ngắn hạn (`15 phút`, RS256/HS256); Refresh Token (`7 ngày`) lưu bằng `FlutterSecureStorage` trên mobile và lưu bản hash SHA-256 trong `refresh_tokens`; áp dụng **Refresh Token Rotation** (phát hiện tái sử dụng token cũ -> thu hồi toàn bộ chuỗi phiên). |
 | **RBAC Per-Vault (`VaultPermissionGuard`)** | Mọi API có `:vaultId` bắt buộc xác minh `user_id` từ JWT là `ACTIVE` member của chính `vault_id` đó và sở hữu đúng permission (`can_contribute`, `can_request_spend`, `can_approve`, `can_emergency_spend`, `can_manage_members`). |
 | **Input Validation & Anti-Tampering** | Sử dụng `class-validator` (`whitelist: true, forbidNonWhitelisted: true`); **tuyệt đối bỏ qua và không nhận** `userId`, `balance`, `status`, `fxRate` trực tiếp từ request body Client. |
@@ -45,7 +49,7 @@
 
 ## 4. An toàn Log, Dữ liệu & Xử lý Sự cố
 
-- **Log Redaction:** Pino/Winston logger cấu hình redact tự động các key `password`, `passwordHash`, `accessToken`, `refreshToken`, `secretKey`, `encryptedSecretKey`, `dek`, `otpCode`, `authorization`.
+- **Log Redaction:** Pino/Winston logger cấu hình redact tự động các key `password`, `passwordHash`, `accessToken`, `refreshToken`, `secretKey`, `encryptedSecretKey`, `dek`, `recoveryCode`, `recoveryCodes`, `authorization`.
 - **Dữ liệu Synthetic:** Môi trường dev/test chỉ dùng dữ liệu giả lập (VD: `Nhà Lan`, `0900000001`, Stellar Testnet Friendbot).
 - **Quy trình Ứng phó Sự cố (Incident Response):**
   - Khi người dùng mất điện thoại hoặc nghi lộ tài khoản: gọi quy trình tạm khóa tài khoản (`users.status = FROZEN`, thu hồi toàn bộ `refresh_tokens`, tạm đình chỉ quyền `can_request_spend` / `can_approve` của thành viên đó trong các quỹ) -> các thành viên khác vẫn vận hành quỹ bình thường nếu đủ quorum, sau khi xác minh danh tính mới cấp lại phiên.

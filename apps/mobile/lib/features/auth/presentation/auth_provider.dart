@@ -13,6 +13,7 @@ class AuthState {
     this.user,
     this.isSubmitting = false,
     this.errorMessage,
+    this.pendingRecoveryCodes = const [],
   });
 
   const AuthState.unknown() : this(status: AuthStatus.unknown);
@@ -21,12 +22,14 @@ class AuthState {
   final AuthUser? user;
   final bool isSubmitting;
   final String? errorMessage;
+  final List<String> pendingRecoveryCodes;
 
   AuthState copyWith({
     AuthStatus? status,
     AuthUser? user,
     bool? isSubmitting,
     String? errorMessage,
+    List<String>? pendingRecoveryCodes,
     bool clearError = false,
     bool clearUser = false,
   }) {
@@ -35,6 +38,7 @@ class AuthState {
       user: clearUser ? null : (user ?? this.user),
       isSubmitting: isSubmitting ?? this.isSubmitting,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      pendingRecoveryCodes: pendingRecoveryCodes ?? this.pendingRecoveryCodes,
     );
   }
 }
@@ -66,13 +70,10 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<bool> login({
-    required String identifier,
-    required String password,
-  }) async {
+  Future<bool> login({required String email, required String password}) async {
     state = state.copyWith(isSubmitting: true, clearError: true);
     try {
-      final res = await _repo.login(identifier: identifier, password: password);
+      final res = await _repo.login(email: email, password: password);
       await _storage.saveTokens(
         accessToken: res.accessToken,
         refreshToken: res.refreshToken,
@@ -93,9 +94,10 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<bool> register({
+  Future<List<String>?> register({
     required String fullName,
-    required String phoneNumber,
+    required String email,
+    String? phoneNumber,
     required String password,
     required LocationRegion locationRegion,
     required bool acceptedTerms,
@@ -104,6 +106,7 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final res = await _repo.register(
         fullName: fullName,
+        email: email,
         phoneNumber: phoneNumber,
         password: password,
         locationRegion: locationRegion,
@@ -117,14 +120,47 @@ class AuthNotifier extends Notifier<AuthState> {
         status: AuthStatus.authenticated,
         user: res.user,
         isSubmitting: false,
+        pendingRecoveryCodes: res.recoveryCodes,
       );
-      return true;
+      return res.recoveryCodes;
     } on ApiException catch (e) {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         isSubmitting: false,
         errorMessage: e.message,
       );
+      return null;
+    }
+  }
+
+  void clearPendingRecoveryCodes() {
+    state = state.copyWith(pendingRecoveryCodes: const []);
+  }
+
+  Future<void> refreshProfile() async {
+    if (state.status != AuthStatus.authenticated) return;
+    try {
+      final user = await _repo.fetchMe();
+      state = state.copyWith(user: user);
+    } catch (_) {}
+  }
+
+  Future<bool> updateProfile({
+    String? fullName,
+    String? phoneNumber,
+    LocationRegion? locationRegion,
+    bool? elderLargeFont,
+  }) async {
+    try {
+      final user = await _repo.updateProfile(
+        fullName: fullName,
+        phoneNumber: phoneNumber,
+        locationRegion: locationRegion,
+        elderLargeFont: elderLargeFont,
+      );
+      state = state.copyWith(user: user);
+      return true;
+    } catch (_) {
       return false;
     }
   }

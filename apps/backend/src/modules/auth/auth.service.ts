@@ -2,23 +2,40 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.module';
 import { CustodialKmsService } from '../crypto/custodial-kms.service';
 import { AuditService } from '../audit/audit.service';
 import { AppLoggerService } from '../../common/logger/app-logger.service';
-import { LoginDto, RefreshTokenDto, RegisterDto } from './auth.dto';
+import {
+  ChangePasswordDto,
+  LoginDto,
+  ReauthDto,
+  RecoverAccountDto,
+  RefreshTokenDto,
+  RegenerateRecoveryCodesDto,
+  RegisterDto,
+} from './auth.dto';
 
 export interface RequestMeta {
   ipAddress?: string;
   userAgent?: string;
 }
+
+const RECOVERY_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 32 chars (5 bits/char, no 0/O/1/I)
+const RECOVERY_CODES_COUNT = 8;
+const MAX_RECOVERY_ATTEMPTS = 5;
+const RECOVERY_LOCK_MS = 15 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -39,49 +56,41 @@ export class AuthService {
       });
     }
 
+    const email = dto.email.trim().toLowerCase();
     const phone = dto.phoneNumber?.trim() || null;
-    const email = dto.email?.trim().toLowerCase() || null;
-    if (!phone && !email) {
-      throw new BadRequestException({
-        code: 'IDENTIFIER_REQUIRED',
-        message: 'Vui lòng cung cấp số điện thoại hoặc email.',
-      });
-    }
 
     const existing = await this.prisma.user.findFirst({
       where: {
-        OR: [
-          ...(phone ? [{ phoneNumber: phone }] : []),
-          ...(email ? [{ email }] : []),
-        ],
+        OR: [{ email }, ...(phone ? [{ phoneNumber: phone }] : [])],
       },
-      select: { id: true },
+      select: { id: true, email: true },
     });
 
     if (existing) {
       throw new ConflictException({
         code: 'ACCOUNT_ALREADY_EXISTS',
-        message: 'Số điện thoại hoặc email này đã được đăng ký.',
+        message: 'Email hoặc số điện thoại này đã được đăng ký.',
       });
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
     const keyPayload = this.kmsService.generateEncryptedTestnetKeypair();
+    const { plaintextCodes, codeHashes, batchId } = this.generateRecoveryCodeBatch();
 
     const createdUser = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           fullName: dto.fullName.trim(),
-          phoneNumber: phone,
           email,
+          phoneNumber: phone,
           passwordHash,
           locationRegion: dto.locationRegion,
         },
         select: {
           id: true,
           fullName: true,
-          phoneNumber: true,
           email: true,
+          phoneNumber: true,
           locationRegion: true,
           elderLargeFont: true,
           status: true,
@@ -102,6 +111,14 @@ export class AuthService {
         },
       });
 
+      await tx.recoveryCode.createMany({
+        data: codeHashes.map((codeHash) => ({
+          userId: user.id,
+          codeHash,
+          batchId,
+        })),
+      });
+
       await this.auditService.log(
         {
           actorUserId: user.id,
@@ -111,6 +128,7 @@ export class AuthService {
           afterState: {
             locationRegion: user.locationRegion,
             stellarPublicKey: keyPayload.stellarPublicKey,
+            recoveryBatchId: batchId,
           },
           ipAddress: meta.ipAddress,
           userAgent: meta.userAgent,
@@ -121,7 +139,13 @@ export class AuthService {
       return user;
     });
 
-    const tokens = await this.issueTokenPair(createdUser.id, createdUser.phoneNumber, createdUser.email, meta.userAgent);
+    const tokens = await this.issueTokenPair(
+      createdUser.id,
+      createdUser.email,
+      createdUser.phoneNumber,
+      dto.deviceInfo ?? meta.userAgent,
+      meta.ipAddress,
+    );
     this.logger.info('USER_REGISTERED', { userId: createdUser.id });
 
     return {
@@ -130,16 +154,15 @@ export class AuthService {
         stellarPublicKey: keyPayload.stellarPublicKey,
         walletMode: 'CUSTODIAL_DEMO_TESTNET',
       },
+      recoveryCodes: plaintextCodes,
       ...tokens,
     };
   }
 
   async login(dto: LoginDto, meta: RequestMeta) {
-    const normalized = dto.identifier.trim();
-    const user = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ phoneNumber: normalized }, { email: normalized.toLowerCase() }],
-      },
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({
+      where: { email },
     });
 
     if (!user) {
@@ -152,7 +175,7 @@ export class AuthService {
       });
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
-        message: 'Số điện thoại/email hoặc mật khẩu không đúng.',
+        message: 'Email hoặc mật khẩu không đúng.',
       });
     }
 
@@ -176,7 +199,7 @@ export class AuthService {
       });
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
-        message: 'Số điện thoại/email hoặc mật khẩu không đúng.',
+        message: 'Email hoặc mật khẩu không đúng.',
       });
     }
 
@@ -187,9 +210,10 @@ export class AuthService {
 
     const tokens = await this.issueTokenPair(
       user.id,
-      user.phoneNumber,
       user.email,
+      user.phoneNumber,
       dto.deviceInfo ?? meta.userAgent,
+      meta.ipAddress,
     );
 
     await this.auditService.log({
@@ -205,8 +229,8 @@ export class AuthService {
       user: {
         id: user.id,
         fullName: user.fullName,
-        phoneNumber: user.phoneNumber,
         email: user.email,
+        phoneNumber: user.phoneNumber,
         locationRegion: user.locationRegion,
         elderLargeFont: user.elderLargeFont,
         status: user.status,
@@ -215,6 +239,321 @@ export class AuthService {
       },
       ...tokens,
     };
+  }
+
+  async recoverAccount(dto: RecoverAccountDto, meta: RequestMeta) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'INVALID_RECOVERY_CODE',
+        message: 'Email hoặc mã khôi phục không hợp lệ.',
+      });
+    }
+
+    if (user.status !== 'ACTIVE') {
+      throw new ForbiddenException({
+        code: 'ACCOUNT_FROZEN',
+        message: 'Tài khoản đang bị khóa, không thể khôi phục trực tuyến.',
+      });
+    }
+
+    const now = new Date();
+    if (user.recoveryLockedUntil && user.recoveryLockedUntil > now) {
+      throw new HttpException(
+        {
+          code: 'RECOVERY_RATE_LIMITED',
+          message: 'Bạn đã nhập sai mã khôi phục quá số lần cho phép. Vui lòng thử lại sau 15 phút.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const normalizedCode = this.normalizeRecoveryCode(dto.recoveryCode);
+    const activeCodes = await this.prisma.recoveryCode.findMany({
+      where: { userId: user.id, usedAt: null, revokedAt: null },
+    });
+
+    const matched = activeCodes.find((c) => this.verifyRecoveryCodeHash(normalizedCode, c.codeHash));
+
+    if (!matched) {
+      const nextAttempts = user.recoveryFailedAttempts + 1;
+      const shouldLock = nextAttempts >= MAX_RECOVERY_ATTEMPTS;
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          recoveryFailedAttempts: nextAttempts,
+          recoveryLockedUntil: shouldLock ? new Date(now.getTime() + RECOVERY_LOCK_MS) : null,
+        },
+      });
+      await this.auditService.log({
+        actorUserId: user.id,
+        action: 'RECOVERY_FAILED',
+        entityType: 'USER',
+        entityId: user.id,
+        afterState: { attempts: nextAttempts, locked: shouldLock },
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      });
+
+      if (shouldLock) {
+        throw new HttpException(
+          {
+            code: 'RECOVERY_RATE_LIMITED',
+            message: 'Nhập sai mã khôi phục quá 5 lần. Tài khoản tạm khóa khôi phục trong 15 phút.',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      throw new UnauthorizedException({
+        code: 'INVALID_RECOVERY_CODE',
+        message: 'Email hoặc mã khôi phục không hợp lệ.',
+      });
+    }
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, 12);
+
+    await this.prisma.$transaction(async (tx) => {
+      // Single-use invalidation with optimistic guard against concurrent reuse
+      const marked = await tx.recoveryCode.updateMany({
+        where: { id: matched.id, usedAt: null, revokedAt: null },
+        data: { usedAt: now },
+      });
+      if (marked.count !== 1) {
+        throw new UnauthorizedException({
+          code: 'RECOVERY_CODE_ALREADY_USED',
+          message: 'Mã khôi phục đã được sử dụng.',
+        });
+      }
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: newPasswordHash,
+          recoveryFailedAttempts: 0,
+          recoveryLockedUntil: null,
+        },
+      });
+
+      // Revoke ALL existing sessions on account recovery
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      await this.auditService.log(
+        {
+          actorUserId: user.id,
+          action: 'ACCOUNT_RECOVERED',
+          entityType: 'USER',
+          entityId: user.id,
+          afterState: { recoveryCodeId: matched.id, sessionsRevoked: true },
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+        tx,
+      );
+    });
+
+    const remainingCodes = await this.prisma.recoveryCode.count({
+      where: { userId: user.id, usedAt: null, revokedAt: null },
+    });
+
+    return {
+      recovered: true,
+      remainingRecoveryCodes: remainingCodes,
+      message: 'Khôi phục mật khẩu thành công. Tất cả phiên đăng nhập cũ đã bị thu hồi.',
+    };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto, meta: RequestMeta) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'Không tìm thấy tài khoản.' });
+    }
+
+    const valid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedException({
+        code: 'INVALID_CURRENT_PASSWORD',
+        message: 'Mật khẩu hiện tại không đúng.',
+      });
+    }
+
+    const newHash = await bcrypt.hash(dto.newPassword, 12);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash: newHash },
+      });
+      if (dto.revokeOtherSessions !== false) {
+        await tx.refreshToken.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      await this.auditService.log(
+        {
+          actorUserId: userId,
+          action: 'PASSWORD_CHANGED',
+          entityType: 'USER',
+          entityId: userId,
+          afterState: { sessionsRevoked: dto.revokeOtherSessions !== false },
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+        tx,
+      );
+    });
+
+    return { changed: true };
+  }
+
+  async reauthenticate(userId: string, dto: ReauthDto, meta: RequestMeta) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Tài khoản không hợp lệ.' });
+    }
+
+    const valid = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!valid) {
+      await this.auditService.log({
+        actorUserId: userId,
+        action: 'REAUTH_FAILED',
+        entityType: 'USER',
+        entityId: userId,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      });
+      throw new UnauthorizedException({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Mật khẩu xác thực lại không đúng.',
+      });
+    }
+
+    const accessSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
+    const reauthToken = await this.jwtService.signAsync(
+      { sub: userId, purpose: 'reauth' },
+      { secret: accessSecret, expiresIn: '5m' },
+    );
+
+    return { reauthToken, expiresInSeconds: 300 };
+  }
+
+  async regenerateRecoveryCodes(
+    userId: string,
+    dto: RegenerateRecoveryCodesDto,
+    meta: RequestMeta,
+  ) {
+    const accessSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
+    let payload: { sub?: string; purpose?: string };
+    try {
+      payload = await this.jwtService.verifyAsync(dto.reauthToken, { secret: accessSecret });
+    } catch {
+      throw new UnauthorizedException({
+        code: 'REAUTH_REQUIRED',
+        message: 'Phiên xác thực lại đã hết hạn. Vui lòng nhập lại mật khẩu.',
+      });
+    }
+
+    if (payload.sub !== userId || payload.purpose !== 'reauth') {
+      throw new ForbiddenException({
+        code: 'INVALID_REAUTH_TOKEN',
+        message: 'Mã xác thực lại không hợp lệ.',
+      });
+    }
+
+    const { plaintextCodes, codeHashes, batchId } = this.generateRecoveryCodeBatch();
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.recoveryCode.updateMany({
+        where: { userId, usedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      await tx.recoveryCode.createMany({
+        data: codeHashes.map((codeHash) => ({
+          userId,
+          codeHash,
+          batchId,
+        })),
+      });
+
+      await this.auditService.log(
+        {
+          actorUserId: userId,
+          action: 'RECOVERY_CODES_REGENERATED',
+          entityType: 'USER',
+          entityId: userId,
+          afterState: { batchId },
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+        tx,
+      );
+    });
+
+    return { recoveryCodes: plaintextCodes, remainingCount: plaintextCodes.length };
+  }
+
+  async listSessions(userId: string) {
+    const now = new Date();
+    const sessions = await this.prisma.refreshToken.findMany({
+      where: {
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        deviceInfo: true,
+        ipAddress: true,
+        lastUsedAt: true,
+        createdAt: true,
+        expiresAt: true,
+      },
+    });
+
+    const activeRecoveryCodes = await this.prisma.recoveryCode.count({
+      where: { userId, usedAt: null, revokedAt: null },
+    });
+
+    return { sessions, activeRecoveryCodes };
+  }
+
+  async revokeSession(userId: string, sessionId: string, meta: RequestMeta) {
+    const session = await this.prisma.refreshToken.findUnique({
+      where: { id: sessionId },
+      select: { id: true, userId: true, revokedAt: true },
+    });
+
+    if (!session || session.userId !== userId) {
+      throw new NotFoundException({
+        code: 'SESSION_NOT_FOUND',
+        message: 'Không tìm thấy phiên đăng nhập.',
+      });
+    }
+
+    if (!session.revokedAt) {
+      await this.prisma.refreshToken.update({
+        where: { id: sessionId },
+        data: { revokedAt: new Date() },
+      });
+      await this.auditService.log({
+        actorUserId: userId,
+        action: 'SESSION_REVOKED',
+        entityType: 'REFRESH_TOKEN',
+        entityId: sessionId,
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      });
+    }
+
+    return { revoked: true };
   }
 
   async refresh(dto: RefreshTokenDto, meta: RequestMeta) {
@@ -274,14 +613,15 @@ export class AuthService {
     // Rotate: revoke old refresh token, issue a brand new pair
     await this.prisma.refreshToken.update({
       where: { id: stored.id },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: new Date(), lastUsedAt: new Date() },
     });
 
     return this.issueTokenPair(
       stored.user.id,
-      stored.user.phoneNumber,
       stored.user.email,
-      dto.deviceInfo ?? meta.userAgent,
+      stored.user.phoneNumber,
+      dto.deviceInfo ?? stored.deviceInfo ?? meta.userAgent,
+      meta.ipAddress,
     );
   }
 
@@ -313,9 +653,10 @@ export class AuthService {
 
   private async issueTokenPair(
     userId: string,
+    email: string,
     phoneNumber: string | null,
-    email: string | null,
     deviceInfo?: string,
+    ipAddress?: string,
   ) {
     const accessSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
     const accessExpiresIn = this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') ?? '15m';
@@ -324,7 +665,7 @@ export class AuthService {
 
     const jti = crypto.randomUUID();
     const accessToken = await this.jwtService.signAsync(
-      { sub: userId, phoneNumber, email },
+      { sub: userId, email, phoneNumber },
       { secret: accessSecret, expiresIn: accessExpiresIn },
     );
 
@@ -339,6 +680,8 @@ export class AuthService {
         userId,
         tokenHash: this.hashToken(refreshToken),
         deviceInfo: deviceInfo?.slice(0, 255) ?? null,
+        ipAddress: ipAddress?.slice(0, 45) ?? null,
+        lastUsedAt: new Date(),
         expiresAt,
       },
     });
@@ -353,5 +696,50 @@ export class AuthService {
   private hashToken(token: string): string {
     return crypto.createHash('sha256').update(token).digest('hex');
   }
+
+  private generateRecoveryCodeBatch(): {
+    plaintextCodes: string[];
+    codeHashes: string[];
+    batchId: string;
+  } {
+    const batchId = crypto.randomUUID();
+    const plaintextCodes: string[] = [];
+    const codeHashes: string[] = [];
+
+    for (let i = 0; i < RECOVERY_CODES_COUNT; i++) {
+      // 12 chars from 32-char alphabet -> 60 bits CSPRNG entropy, zero modulo bias (256 % 32 == 0)
+      const bytes = crypto.randomBytes(12);
+      let raw = '';
+      for (let j = 0; j < 12; j++) {
+        raw += RECOVERY_ALPHABET[bytes[j] % 32];
+      }
+      const formatted = `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+      plaintextCodes.push(formatted);
+      codeHashes.push(this.hashRecoveryCode(raw));
+    }
+
+    return { plaintextCodes, codeHashes, batchId };
+  }
+
+  private normalizeRecoveryCode(input: string): string {
+    return input.replace(/[-\s]/g, '').trim().toUpperCase();
+  }
+
+  private hashRecoveryCode(normalized: string): string {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const digest = crypto.createHash('sha256').update(`${salt}:${normalized}`).digest('hex');
+    return `${salt}:${digest}`;
+  }
+
+  private verifyRecoveryCodeHash(normalized: string, stored: string): boolean {
+    const parts = stored.split(':');
+    if (parts.length !== 2) return false;
+    const [salt, expectedHex] = parts;
+    const actualBuf = crypto.createHash('sha256').update(`${salt}:${normalized}`).digest();
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    if (actualBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(actualBuf, expectedBuf);
+  }
 }
 
+export type _PrismaTxClient = Prisma.TransactionClient;

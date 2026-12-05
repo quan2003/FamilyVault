@@ -44,4 +44,3 @@ abstract final class FvColors {
   static const Color savingsAccent = Color(0xFF8A6314);
   static const Color savingsSoft = Color(0xFFFFF1CC);
 }
-

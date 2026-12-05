@@ -5,8 +5,9 @@
 ---
 
 ## 1. Trạng thái hiện tại của Dự án
-- **Phase hiện tại:** **Phase 1 (Project Foundation & Initial Implementation)** — Đã phê duyệt chuyển từ Phase 0; các quyết định nghiệp vụ MVP (`OD-01..OD-12`) đã được chốt tại [`docs/DECISION_LOG.md`](./docs/DECISION_LOG.md).
-- **Quy tắc chuyển Phase:** Không tự ý chuyển sang Phase 2 trước khi hoàn tất và kiểm thử đạt chuẩn các tiêu chí nghiệm thu của Phase 1.
+- **Phase hiện tại:** **Phase 2 (Family & Vault Management)** — Đã hoàn tất Phase 1 (checkpoint Git đã tạo); nâng cấp mục tiêu sang **Full Product (30 Module, Lộ trình Phase 0–9)** theo [`docs/PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md) và [`docs/DECISION_LOG.md`](./docs/DECISION_LOG.md).
+- **Quy tắc chuyển Phase:** Không tự ý chuyển sang Phase 3 trước khi hoàn tất và kiểm thử đạt chuẩn các tiêu chí nghiệm thu của Phase 2.
+- **Xác thực bắt buộc:** Sử dụng **Email + Mật khẩu** và **Recovery Code một lần**; tuyệt đối không dùng OTP SMS, không dịch vụ SMS trả phí, không màn hình OTP giả.
 - **Bảo toàn tài liệu gốc:** Tuyệt đối không sửa hoặc xóa các file gốc trong `references/` (`Báo cáo giữa kì Chuyên đề 2 Blockchain.docx` và `FamilyVault.zip`).
 
 ---

@@ -8,6 +8,10 @@ import { CryptoModule } from './modules/crypto/custodial-kms.service';
 import { AuditModule } from './modules/audit/audit.service';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
+import { BlockchainModule } from './modules/blockchain/blockchain.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { VaultsModule } from './modules/vaults/vaults.module';
+import { ContributionsModule } from './modules/contributions/contributions.module';
 
 @Module({
   imports: [
@@ -25,6 +29,10 @@ import { UsersModule } from './modules/users/users.module';
     HealthModule,
     AuthModule,
     UsersModule,
+    BlockchainModule,
+    NotificationsModule,
+    VaultsModule,
+    ContributionsModule,
   ],
 })
 export class AppModule {}

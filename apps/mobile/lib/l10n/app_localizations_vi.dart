@@ -22,6 +22,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get commonRetry => 'Thử lại';
 
   @override
+  String get commonClose => 'Đóng';
+
+  @override
+  String get commonCopy => 'Sao chép';
+
+  @override
+  String get commonCopied => 'Đã sao chép';
+
+  @override
   String get commonOfflineBanner =>
       'Đang mất kết nối mạng. Vui lòng kiểm tra Internet.';
 
@@ -32,10 +41,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get loginWelcome => 'Chào mừng trở lại';
 
   @override
-  String get loginIdentifierLabel => 'Số điện thoại hoặc email';
+  String get loginEmailLabel => 'Email';
 
   @override
-  String get loginIdentifierHint => 'Ví dụ: 0905 123 456';
+  String get loginEmailHint => 'Ví dụ: anhminh@familyvault.local';
 
   @override
   String get loginPasswordLabel => 'Mật khẩu';
@@ -44,16 +53,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get loginPasswordHint => 'Nhập mật khẩu';
 
   @override
-  String get loginForgotPassword => 'Quên mật khẩu?';
+  String get loginRecoverLink => 'Quên mật khẩu? Khôi phục bằng mã dự phòng';
 
   @override
   String get loginButton => 'Đăng nhập';
-
-  @override
-  String get loginOr => 'hoặc';
-
-  @override
-  String get loginOtpButton => 'Nhận mã OTP qua tin nhắn';
 
   @override
   String get loginNoAccount => 'Chưa có tài khoản?';
@@ -66,14 +69,6 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get loginJoinLink => 'Tham gia nhà';
-
-  @override
-  String get loginOtpDemoNotice =>
-      'Tính năng OTP đang ở chế độ thử nghiệm (Phase 2 sẽ hoàn thiện màn hình nhập mã).';
-
-  @override
-  String get loginInviteNotice =>
-      'Màn hình Tham gia nhà bằng mã mời/QR sẽ được triển khai ở Phase 2.';
 
   @override
   String get registerTitle => 'Tạo tài khoản';
@@ -89,7 +84,14 @@ class AppLocalizationsVi extends AppLocalizations {
   String get registerFullNameHint => 'Ví dụ: Nguyễn Văn Nam';
 
   @override
-  String get registerPhoneLabel => 'Số điện thoại';
+  String get registerEmailLabel => 'Email';
+
+  @override
+  String get registerEmailHint => 'Ví dụ: nam@example.com';
+
+  @override
+  String get registerPhoneOptionalLabel =>
+      'Số điện thoại liên hệ (không bắt buộc)';
 
   @override
   String get registerPhoneHint => 'Ví dụ: 0905 123 456';
@@ -110,17 +112,17 @@ class AppLocalizationsVi extends AppLocalizations {
   String get registerLocationVnTitle => 'Việt Nam';
 
   @override
-  String get registerLocationVnDesc => 'Xin chi và duyệt';
+  String get registerLocationVnDesc => 'Gợi ý vai trò xin chi & duyệt';
 
   @override
   String get registerLocationOverseasTitle => 'Nước ngoài';
 
   @override
-  String get registerLocationOverseasDesc => 'Đóng góp và duyệt';
+  String get registerLocationOverseasDesc => 'Gợi ý vai trò đóng góp & duyệt';
 
   @override
   String get registerCustodialNote =>
-      'Hệ thống tự tạo ví an toàn cho bạn. Bạn không cần làm gì thêm.';
+      'Hệ thống tự tạo ví lưu ký thử nghiệm trên Stellar Testnet cho bạn. Bạn không cần tự giữ khóa.';
 
   @override
   String get registerTermsPrefix => 'Tôi đồng ý với ';
@@ -144,14 +146,46 @@ class AppLocalizationsVi extends AppLocalizations {
   String get registerLoginLink => 'Đăng nhập';
 
   @override
+  String get recoveryCodesDialogTitle => 'Lưu bộ Mã Khôi Phục (Chỉ hiện 1 lần)';
+
+  @override
+  String get recoveryCodesDialogBody =>
+      'Dùng một trong 8 mã dưới đây để đặt lại mật khẩu nếu bạn quên. Mỗi mã chỉ sử dụng được một lần duy nhất.';
+
+  @override
+  String get recoveryCodesSavedButton => 'Tôi đã lưu các mã này';
+
+  @override
+  String get recoverTitle => 'Khôi phục tài khoản';
+
+  @override
+  String get recoverSubtitle =>
+      'Nhập email và một mã khôi phục dùng một lần để đặt mật khẩu mới.';
+
+  @override
+  String get recoverCodeLabel => 'Mã khôi phục một lần';
+
+  @override
+  String get recoverCodeHint => 'Ví dụ: ABCD-EFGH-JKLM';
+
+  @override
+  String get recoverNewPasswordLabel => 'Mật khẩu mới';
+
+  @override
+  String get recoverSubmitButton => 'Đặt lại mật khẩu';
+
+  @override
+  String get recoverSuccessMessage =>
+      'Đặt lại mật khẩu thành công! Tất cả phiên đăng nhập cũ đã bị thu hồi.';
+
+  @override
   String get validationRequired => 'Vui lòng nhập thông tin này.';
 
   @override
   String get validationFullNameMin => 'Họ và tên cần ít nhất 2 ký tự.';
 
   @override
-  String get validationIdentifierInvalid =>
-      'Vui lòng nhập số điện thoại hoặc email hợp lệ.';
+  String get validationEmailInvalid => 'Vui lòng nhập email hợp lệ.';
 
   @override
   String get validationPhoneInvalid =>
@@ -177,8 +211,19 @@ class AppLocalizationsVi extends AppLocalizations {
   String get navFamily => 'Gia đình';
 
   @override
-  String get placeholderPhaseNotice =>
-      'Khung điều hướng Phase 1 — Chức năng nghiệp vụ sẽ được triển khai ở Phase 2–4.';
+  String get phase3NoticeTitle => 'Tính năng thuộc Phase 3';
+
+  @override
+  String get phase3SpendNotice =>
+      'Luồng gửi yêu cầu chi và phê duyệt đồng thuận 2/3 sẽ được triển khai đầy đủ ở Phase 3.';
+
+  @override
+  String get phase3RulesNotice =>
+      'Quy tắc của nhà & biểu quyết 100% sẽ được triển khai đầy đủ ở Phase 3.';
+
+  @override
+  String get phase5HistoryNotice =>
+      'Màn hình Lịch sử chi tiết & Bộ lọc đa chiều sẽ hoàn thiện ở Phase 5.';
 
   @override
   String get profileSignedInAs => 'Đang đăng nhập với tài khoản';

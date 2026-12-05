@@ -22,6 +22,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonRetry => 'Retry';
 
   @override
+  String get commonClose => 'Close';
+
+  @override
+  String get commonCopy => 'Copy';
+
+  @override
+  String get commonCopied => 'Copied';
+
+  @override
   String get commonOfflineBanner =>
       'No internet connection. Please check your network.';
 
@@ -32,10 +41,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginWelcome => 'Welcome back';
 
   @override
-  String get loginIdentifierLabel => 'Phone number or email';
+  String get loginEmailLabel => 'Email';
 
   @override
-  String get loginIdentifierHint => 'Example: 0905 123 456';
+  String get loginEmailHint => 'Example: anhminh@familyvault.local';
 
   @override
   String get loginPasswordLabel => 'Password';
@@ -44,16 +53,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginPasswordHint => 'Enter password';
 
   @override
-  String get loginForgotPassword => 'Forgot password?';
+  String get loginRecoverLink => 'Forgot password? Recover with backup code';
 
   @override
   String get loginButton => 'Sign in';
-
-  @override
-  String get loginOr => 'or';
-
-  @override
-  String get loginOtpButton => 'Receive OTP via SMS';
 
   @override
   String get loginNoAccount => 'Don\'t have an account?';
@@ -66,14 +69,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loginJoinLink => 'Join family';
-
-  @override
-  String get loginOtpDemoNotice =>
-      'OTP login screen will be implemented in Phase 2.';
-
-  @override
-  String get loginInviteNotice =>
-      'Join family via code/QR screen will be implemented in Phase 2.';
 
   @override
   String get registerTitle => 'Create account';
@@ -89,7 +84,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get registerFullNameHint => 'Example: Nguyen Van Nam';
 
   @override
-  String get registerPhoneLabel => 'Phone number';
+  String get registerEmailLabel => 'Email';
+
+  @override
+  String get registerEmailHint => 'Example: nam@example.com';
+
+  @override
+  String get registerPhoneOptionalLabel => 'Contact phone (optional)';
 
   @override
   String get registerPhoneHint => 'Example: 0905 123 456';
@@ -110,17 +111,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get registerLocationVnTitle => 'Vietnam';
 
   @override
-  String get registerLocationVnDesc => 'Request & approve';
+  String get registerLocationVnDesc => 'Suggested: request & approve';
 
   @override
   String get registerLocationOverseasTitle => 'Overseas';
 
   @override
-  String get registerLocationOverseasDesc => 'Contribute & approve';
+  String get registerLocationOverseasDesc => 'Suggested: contribute & approve';
 
   @override
   String get registerCustodialNote =>
-      'The system automatically creates a secure wallet for you. No extra setup needed.';
+      'The system automatically creates a Stellar Testnet custodial wallet for you.';
 
   @override
   String get registerTermsPrefix => 'I agree to the ';
@@ -144,6 +145,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get registerLoginLink => 'Sign in';
 
   @override
+  String get recoveryCodesDialogTitle =>
+      'Save Your Recovery Codes (Shown Once)';
+
+  @override
+  String get recoveryCodesDialogBody =>
+      'Use one of these 8 single-use codes to reset your password if needed.';
+
+  @override
+  String get recoveryCodesSavedButton => 'I have saved these codes';
+
+  @override
+  String get recoverTitle => 'Recover Account';
+
+  @override
+  String get recoverSubtitle =>
+      'Enter your email and a single-use recovery code to set a new password.';
+
+  @override
+  String get recoverCodeLabel => 'Single-use Recovery Code';
+
+  @override
+  String get recoverCodeHint => 'Example: ABCD-EFGH-JKLM';
+
+  @override
+  String get recoverNewPasswordLabel => 'New Password';
+
+  @override
+  String get recoverSubmitButton => 'Reset Password';
+
+  @override
+  String get recoverSuccessMessage =>
+      'Password reset successful. All previous sessions were revoked.';
+
+  @override
   String get validationRequired => 'This field is required.';
 
   @override
@@ -151,8 +186,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Full name must be at least 2 characters.';
 
   @override
-  String get validationIdentifierInvalid =>
-      'Please enter a valid phone number or email.';
+  String get validationEmailInvalid => 'Please enter a valid email address.';
 
   @override
   String get validationPhoneInvalid => 'Invalid phone number (9-15 digits).';
@@ -177,8 +211,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navFamily => 'Family';
 
   @override
-  String get placeholderPhaseNotice =>
-      'Phase 1 Navigation Shell — Business flows will be implemented in Phase 2–4.';
+  String get phase3NoticeTitle => 'Phase 3 Feature';
+
+  @override
+  String get phase3SpendNotice =>
+      'Spend requests and 2/3 consensus approvals will be implemented in Phase 3.';
+
+  @override
+  String get phase3RulesNotice =>
+      'Family spending rules & 100% voting will be implemented in Phase 3.';
+
+  @override
+  String get phase5HistoryNotice =>
+      'Full history filters & analytics will be completed in Phase 5.';
 
   @override
   String get profileSignedInAs => 'Signed in as';

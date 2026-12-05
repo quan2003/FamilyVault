@@ -122,6 +122,24 @@ abstract class AppLocalizations {
   /// **'Thử lại'**
   String get commonRetry;
 
+  /// No description provided for @commonClose.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đóng'**
+  String get commonClose;
+
+  /// No description provided for @commonCopy.
+  ///
+  /// In vi, this message translates to:
+  /// **'Sao chép'**
+  String get commonCopy;
+
+  /// No description provided for @commonCopied.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đã sao chép'**
+  String get commonCopied;
+
   /// No description provided for @commonOfflineBanner.
   ///
   /// In vi, this message translates to:
@@ -140,17 +158,17 @@ abstract class AppLocalizations {
   /// **'Chào mừng trở lại'**
   String get loginWelcome;
 
-  /// No description provided for @loginIdentifierLabel.
+  /// No description provided for @loginEmailLabel.
   ///
   /// In vi, this message translates to:
-  /// **'Số điện thoại hoặc email'**
-  String get loginIdentifierLabel;
+  /// **'Email'**
+  String get loginEmailLabel;
 
-  /// No description provided for @loginIdentifierHint.
+  /// No description provided for @loginEmailHint.
   ///
   /// In vi, this message translates to:
-  /// **'Ví dụ: 0905 123 456'**
-  String get loginIdentifierHint;
+  /// **'Ví dụ: anhminh@familyvault.local'**
+  String get loginEmailHint;
 
   /// No description provided for @loginPasswordLabel.
   ///
@@ -164,29 +182,17 @@ abstract class AppLocalizations {
   /// **'Nhập mật khẩu'**
   String get loginPasswordHint;
 
-  /// No description provided for @loginForgotPassword.
+  /// No description provided for @loginRecoverLink.
   ///
   /// In vi, this message translates to:
-  /// **'Quên mật khẩu?'**
-  String get loginForgotPassword;
+  /// **'Quên mật khẩu? Khôi phục bằng mã dự phòng'**
+  String get loginRecoverLink;
 
   /// No description provided for @loginButton.
   ///
   /// In vi, this message translates to:
   /// **'Đăng nhập'**
   String get loginButton;
-
-  /// No description provided for @loginOr.
-  ///
-  /// In vi, this message translates to:
-  /// **'hoặc'**
-  String get loginOr;
-
-  /// No description provided for @loginOtpButton.
-  ///
-  /// In vi, this message translates to:
-  /// **'Nhận mã OTP qua tin nhắn'**
-  String get loginOtpButton;
 
   /// No description provided for @loginNoAccount.
   ///
@@ -212,18 +218,6 @@ abstract class AppLocalizations {
   /// **'Tham gia nhà'**
   String get loginJoinLink;
 
-  /// No description provided for @loginOtpDemoNotice.
-  ///
-  /// In vi, this message translates to:
-  /// **'Tính năng OTP đang ở chế độ thử nghiệm (Phase 2 sẽ hoàn thiện màn hình nhập mã).'**
-  String get loginOtpDemoNotice;
-
-  /// No description provided for @loginInviteNotice.
-  ///
-  /// In vi, this message translates to:
-  /// **'Màn hình Tham gia nhà bằng mã mời/QR sẽ được triển khai ở Phase 2.'**
-  String get loginInviteNotice;
-
   /// No description provided for @registerTitle.
   ///
   /// In vi, this message translates to:
@@ -248,11 +242,23 @@ abstract class AppLocalizations {
   /// **'Ví dụ: Nguyễn Văn Nam'**
   String get registerFullNameHint;
 
-  /// No description provided for @registerPhoneLabel.
+  /// No description provided for @registerEmailLabel.
   ///
   /// In vi, this message translates to:
-  /// **'Số điện thoại'**
-  String get registerPhoneLabel;
+  /// **'Email'**
+  String get registerEmailLabel;
+
+  /// No description provided for @registerEmailHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ví dụ: nam@example.com'**
+  String get registerEmailHint;
+
+  /// No description provided for @registerPhoneOptionalLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Số điện thoại liên hệ (không bắt buộc)'**
+  String get registerPhoneOptionalLabel;
 
   /// No description provided for @registerPhoneHint.
   ///
@@ -293,7 +299,7 @@ abstract class AppLocalizations {
   /// No description provided for @registerLocationVnDesc.
   ///
   /// In vi, this message translates to:
-  /// **'Xin chi và duyệt'**
+  /// **'Gợi ý vai trò xin chi & duyệt'**
   String get registerLocationVnDesc;
 
   /// No description provided for @registerLocationOverseasTitle.
@@ -305,13 +311,13 @@ abstract class AppLocalizations {
   /// No description provided for @registerLocationOverseasDesc.
   ///
   /// In vi, this message translates to:
-  /// **'Đóng góp và duyệt'**
+  /// **'Gợi ý vai trò đóng góp & duyệt'**
   String get registerLocationOverseasDesc;
 
   /// No description provided for @registerCustodialNote.
   ///
   /// In vi, this message translates to:
-  /// **'Hệ thống tự tạo ví an toàn cho bạn. Bạn không cần làm gì thêm.'**
+  /// **'Hệ thống tự tạo ví lưu ký thử nghiệm trên Stellar Testnet cho bạn. Bạn không cần tự giữ khóa.'**
   String get registerCustodialNote;
 
   /// No description provided for @registerTermsPrefix.
@@ -356,6 +362,66 @@ abstract class AppLocalizations {
   /// **'Đăng nhập'**
   String get registerLoginLink;
 
+  /// No description provided for @recoveryCodesDialogTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Lưu bộ Mã Khôi Phục (Chỉ hiện 1 lần)'**
+  String get recoveryCodesDialogTitle;
+
+  /// No description provided for @recoveryCodesDialogBody.
+  ///
+  /// In vi, this message translates to:
+  /// **'Dùng một trong 8 mã dưới đây để đặt lại mật khẩu nếu bạn quên. Mỗi mã chỉ sử dụng được một lần duy nhất.'**
+  String get recoveryCodesDialogBody;
+
+  /// No description provided for @recoveryCodesSavedButton.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tôi đã lưu các mã này'**
+  String get recoveryCodesSavedButton;
+
+  /// No description provided for @recoverTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Khôi phục tài khoản'**
+  String get recoverTitle;
+
+  /// No description provided for @recoverSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Nhập email và một mã khôi phục dùng một lần để đặt mật khẩu mới.'**
+  String get recoverSubtitle;
+
+  /// No description provided for @recoverCodeLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mã khôi phục một lần'**
+  String get recoverCodeLabel;
+
+  /// No description provided for @recoverCodeHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ví dụ: ABCD-EFGH-JKLM'**
+  String get recoverCodeHint;
+
+  /// No description provided for @recoverNewPasswordLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mật khẩu mới'**
+  String get recoverNewPasswordLabel;
+
+  /// No description provided for @recoverSubmitButton.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đặt lại mật khẩu'**
+  String get recoverSubmitButton;
+
+  /// No description provided for @recoverSuccessMessage.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đặt lại mật khẩu thành công! Tất cả phiên đăng nhập cũ đã bị thu hồi.'**
+  String get recoverSuccessMessage;
+
   /// No description provided for @validationRequired.
   ///
   /// In vi, this message translates to:
@@ -368,11 +434,11 @@ abstract class AppLocalizations {
   /// **'Họ và tên cần ít nhất 2 ký tự.'**
   String get validationFullNameMin;
 
-  /// No description provided for @validationIdentifierInvalid.
+  /// No description provided for @validationEmailInvalid.
   ///
   /// In vi, this message translates to:
-  /// **'Vui lòng nhập số điện thoại hoặc email hợp lệ.'**
-  String get validationIdentifierInvalid;
+  /// **'Vui lòng nhập email hợp lệ.'**
+  String get validationEmailInvalid;
 
   /// No description provided for @validationPhoneInvalid.
   ///
@@ -416,11 +482,29 @@ abstract class AppLocalizations {
   /// **'Gia đình'**
   String get navFamily;
 
-  /// No description provided for @placeholderPhaseNotice.
+  /// No description provided for @phase3NoticeTitle.
   ///
   /// In vi, this message translates to:
-  /// **'Khung điều hướng Phase 1 — Chức năng nghiệp vụ sẽ được triển khai ở Phase 2–4.'**
-  String get placeholderPhaseNotice;
+  /// **'Tính năng thuộc Phase 3'**
+  String get phase3NoticeTitle;
+
+  /// No description provided for @phase3SpendNotice.
+  ///
+  /// In vi, this message translates to:
+  /// **'Luồng gửi yêu cầu chi và phê duyệt đồng thuận 2/3 sẽ được triển khai đầy đủ ở Phase 3.'**
+  String get phase3SpendNotice;
+
+  /// No description provided for @phase3RulesNotice.
+  ///
+  /// In vi, this message translates to:
+  /// **'Quy tắc của nhà & biểu quyết 100% sẽ được triển khai đầy đủ ở Phase 3.'**
+  String get phase3RulesNotice;
+
+  /// No description provided for @phase5HistoryNotice.
+  ///
+  /// In vi, this message translates to:
+  /// **'Màn hình Lịch sử chi tiết & Bộ lọc đa chiều sẽ hoàn thiện ở Phase 5.'**
+  String get phase5HistoryNotice;
 
   /// No description provided for @profileSignedInAs.
   ///

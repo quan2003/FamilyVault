@@ -52,4 +52,6 @@ references/figma_extracted/
 _tmp*/
 logs/
 *.log
+infrastructure/backups/
+apps/backend/uploads/
 

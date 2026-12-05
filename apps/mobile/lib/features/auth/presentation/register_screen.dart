@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -22,6 +23,7 @@ class RegisterScreen extends ConsumerStatefulWidget {
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _fullNameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -33,6 +35,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   void dispose() {
     _fullNameController.dispose();
+    _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -49,15 +52,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       return;
     }
 
-    await ref
+    final codes = await ref
         .read(authProvider.notifier)
         .register(
           fullName: _fullNameController.text,
+          email: _emailController.text,
           phoneNumber: _phoneController.text,
           password: _passwordController.text,
           locationRegion: _selectedRegion,
           acceptedTerms: _acceptedTerms,
         );
+
+    if (codes != null && codes.isNotEmpty && mounted) {
+      await showRecoveryCodesDialog(context, codes);
+      if (mounted) {
+        ref.read(authProvider.notifier).clearPendingRecoveryCodes();
+      }
+    }
   }
 
   @override
@@ -129,16 +140,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
                 const SizedBox(height: 14),
                 FvTextField(
-                  label: l10n.registerPhoneLabel,
-                  controller: _phoneController,
-                  hintText: l10n.registerPhoneHint,
-                  keyboardType: TextInputType.phone,
+                  label: l10n.registerEmailLabel,
+                  controller: _emailController,
+                  hintText: l10n.registerEmailHint,
+                  keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   validator: (value) {
                     final v = value?.trim() ?? '';
                     if (v.isEmpty) return l10n.validationRequired;
-                    if (!RegExp(r'^[0-9+]{9,15}$').hasMatch(v)) {
-                      return l10n.validationPhoneInvalid;
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) {
+                      return l10n.validationEmailInvalid;
                     }
                     return null;
                   },
@@ -150,7 +161,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   hintText: l10n.registerPasswordHint,
                   helperText: l10n.registerPasswordHelper,
                   obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.done,
+                  textInputAction: TextInputAction.next,
                   suffixIcon: IconButton(
                     onPressed: () {
                       setState(() => _obscurePassword = !_obscurePassword);
@@ -168,6 +179,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     }
                     if ((value ?? '').length < 8) {
                       return l10n.validationPasswordMin;
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
+                FvTextField(
+                  label: l10n.registerPhoneOptionalLabel,
+                  controller: _phoneController,
+                  hintText: l10n.registerPhoneHint,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.done,
+                  validator: (value) {
+                    final v = value?.trim() ?? '';
+                    if (v.isEmpty) return null;
+                    if (!RegExp(r'^[0-9+]{9,15}$').hasMatch(v)) {
+                      return l10n.validationPhoneInvalid;
                     }
                     return null;
                   },
@@ -289,6 +316,80 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       ),
     );
   }
+}
+
+Future<void> showRecoveryCodesDialog(
+  BuildContext context,
+  List<String> codes,
+) async {
+  final l10n = AppLocalizations.of(context)!;
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: FvColors.surfaceCard,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        l10n.recoveryCodesDialogTitle,
+        style: FvTypography.h2SectionTitle,
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.recoveryCodesDialogBody,
+              style: FvTypography.bodySecondary,
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: FvColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: FvColors.borderDefault),
+              ),
+              child: Column(
+                children: codes
+                    .map(
+                      (c) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: SelectableText(
+                          c,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: FvColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: codes.join('\n')));
+                ScaffoldMessenger.of(ctx)
+                    .showSnackBar(SnackBar(content: Text(l10n.commonCopied)));
+              },
+              icon: const Icon(Icons.copy, size: 18),
+              label: Text(l10n.commonCopy),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        FvPrimaryButton(
+          label: l10n.recoveryCodesSavedButton,
+          onPressed: () => Navigator.of(ctx).pop(),
+        ),
+      ],
+    ),
+  );
 }
 
 class _LocationOptionCard extends StatelessWidget {

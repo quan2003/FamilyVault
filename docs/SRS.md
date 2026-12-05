@@ -1,9 +1,9 @@
 # SOFTWARE REQUIREMENTS SPECIFICATION (SRS) — FAMILYVAULT
 
-> **Phiên bản:** 1.0 (Phase 0 Baseline)  
+> **Phiên bản:** 2.0 (Full Product Baseline — Phase 2 Upgrade)  
 > **Dự án:** FamilyVault — Quỹ tài sản gia đình xuyên biên giới tích hợp Blockchain Stellar & Soroban  
 > **Ngôn ngữ chính:** Tiếng Việt (hỗ trợ mở rộng đa ngôn ngữ i18n)  
-> **Phạm vi tài liệu:** Đặc tả đầy đủ yêu cầu chức năng (FR), phi chức năng (NFR) và phân tầng MVP / Nâng cao / Tương lai.
+> **Phạm vi tài liệu:** Đặc tả đầy đủ yêu cầu chức năng (FR), phi chức năng (NFR) cho **Full Product 30 Module** (xem thêm [`PRODUCT_SCOPE.md`](./PRODUCT_SCOPE.md) & [`FULL_PRODUCT_REQUIREMENTS.md`](./FULL_PRODUCT_REQUIREMENTS.md)).
 
 ---
 
@@ -15,13 +15,14 @@ FamilyVault giải quyết 3 vấn đề cốt lõi của dòng kiều hối gia
 2. **Thiếu kiểm soát** (57,8% từng gặp trường hợp tiền dùng khác mục đích).
 3. **Thiếu cơ chế quản lý chung** giữa người gửi tiền ở nước ngoài và cha mẹ/người thân tại Việt Nam.
 
-### 1.2. Phân loại phạm vi theo 3 giai đoạn
+### 1.2. Phân loại phạm vi theo Lộ trình Full Product (Phases 0–9)
 
-| Tầng phạm vi | Định nghĩa | Các nhóm tính năng |
+| Nhóm giai đoạn | Định nghĩa | Các nhóm tính năng chính |
 | :--- | :--- | :--- |
-| **MVP (Bắt buộc)** | Ứng dụng mobile Android (+ kiến trúc chuẩn iOS), Backend NestJS + PostgreSQL, Soroban Contract & giao dịch thực trên Stellar Testnet. | Đăng ký/Đăng nhập + JWT; Tạo & tham gia quỹ gia đình; Quản lý thành viên & phân quyền; 5 quỹ thành phần; Đóng góp mô phỏng FX + ghi nhận Testnet; Chi tiêu theo 4 tầng hạn mức (tự động / người đóng góp / 2/3 / khẩn cấp); Đề xuất & biểu quyết quy tắc; Điều chuyển quỹ; Lịch sử + Chi tiết kỹ thuật Blockchain + Explorer link; Thông báo trong app; Báo cáo tài chính cơ bản; Audit Log. |
-| **Nâng cao (Phase 6+)** | Tăng cường bảo mật, trải nghiệm người cao tuổi, đối soát nâng cao và thông báo đẩy. | FCM Push Notification; 2FA (TOTP/OTP SMS thật); Sinh trắc học (FaceID/Fingerprint); Upload & OCR ảnh hóa đơn; Báo cáo tài chính chuyên sâu (export PDF/CSV); Hỗ trợ đa ngôn ngữ (`vi`, `en`, `ja`, `ko`). |
-| **Tương lai (Future)** | Kết nối thế giới thực & mở rộng hệ sinh thái. | Anchor Stellar (SEP-6/SEP-24) quy đổi USDC ↔ VND thật; Thanh toán trực tiếp nhà cung cấp chăm sóc sức khỏe; Next.js Web Admin Portal; Chuyển lên Stellar Mainnet sau audit bảo mật độc lập. |
+| **Phase 1–2 (Core & Vaults)** | Nền tảng Auth Email + Recovery Codes, Quản lý gia đình, Mời QR, 5 Quỹ, Dashboard, Đóng góp 3 bước, Stellar `FVND` SAC & `FamilyVaultContract v2`. | Đăng ký/Đăng nhập Email + Password; Recovery Codes; Quản lý phiên; Tạo/Chuyển đổi Vault; Mời QR/Mã mời có thời hạn & thu hồi; RBAC per-vault; 5 quỹ thành phần; Đóng góp mô phỏng FX + ghi nhận `FVND` thật trên Soroban Contract; Reconciliation. |
+| **Phase 3–5 (Governance & Full Mobile)** | Engine chi tiêu & đồng thuận `2/3`, Hoàn thiện Soroban & Mobile App. | Chi tiêu 4 tầng, Reservation concurrency, Đồng thuận `2/3`, Chi khẩn cấp, Điều chuyển quỹ, Đề xuất quy tắc 100%, Lịch sử đa chiều, Phân tích tài chính, Xuất PDF/Excel, Sinh trắc học mở khóa, Thông báo & Audit Log UI. |
+| **Phase 6–9 (Marketplace, Web Admin & Release)** | Hệ sinh thái đầy đủ của sản phẩm hoàn chỉnh (vẫn vận hành trên Stellar Testnet + dữ liệu synthetic). | Healthcare Marketplace (Catalog, Giỏ hàng, Yêu cầu mua qua đồng thuận 2/3, Đơn hàng mô phỏng); Web Admin Next.js; Security Monitoring; Backup & Recovery; Release QA. |
+| **Ngoài phạm vi đồ án (Cần đối tác/pháp lý riêng)** | Kết nối tiền thật & mạng chính thức. | Anchor thật (SEP-24/SEP-6), chuyển tiền ngân hàng thật, SMS gateway trả phí, Stellar Mainnet. |
 
 ---
 
@@ -31,11 +32,11 @@ FamilyVault giải quyết 3 vấn đề cốt lõi của dòng kiều hối gia
 
 | ID | Tên yêu cầu | Mô tả chi tiết | Phạm vi | Tham chiếu |
 | :--- | :--- | :--- | :--- | :--- |
-| **FR-AUTH-01** | Đăng ký tài khoản | Đăng ký bằng Họ tên, SĐT (hoặc email), Mật khẩu (`>= 8` ký tự), chọn vị trí gợi ý (`Việt Nam` / `Nước ngoài`), đồng ý Điều khoản. Backend tự tạo Custodial Stellar Testnet Keypair (mã hóa trước khi lưu). | MVP | `BR-01`, `SCR-02` |
-| **FR-AUTH-02** | Đăng nhập & JWT Session | Đăng nhập bằng SĐT/email + mật khẩu; cấp JWT Access Token (ngắn hạn) và Refresh Token (lưu trong `FlutterSecureStorage`), hỗ trợ cơ chế Refresh Token Rotation. | MVP | `SCR-01` |
-| **FR-AUTH-03** | Đăng nhập OTP & Quên mật khẩu | Hỗ trợ nhận mã OTP qua tin nhắn (mock OTP trong MVP cho phép test luồng thực tế) để đăng nhập không mật khẩu hoặc khôi phục mật khẩu. | MVP (OTP giả lập) / Nâng cao (SMS thật) | `SCR-01`, `SCR-17`, `SCR-18` |
-| **FR-AUTH-04** | Quản lý hồ sơ & Đổi mật khẩu | Xem/sửa thông tin cá nhân, chọn cỡ chữ thân thiện người lớn tuổi, đổi mật khẩu, đăng xuất (thu hồi Refresh Token). | MVP | `SCR-25` |
-| **FR-AUTH-05** | Xác thực 2 lớp (2FA) & Sinh trắc học | Bật 2FA cho hành động phê duyệt/thay đổi quy tắc và mở khóa ứng dụng bằng vân tay/khuôn mặt. | Nâng cao | `BR-20` |
+| **FR-AUTH-01** | Đăng ký tài khoản (Email + Mật khẩu) | Đăng ký bằng Họ tên, **Email**, Mật khẩu (`>= 8` ký tự), SĐT tùy chọn, chọn khu vực gợi ý (`Việt Nam` / `Nước ngoài`), đồng ý Điều khoản. Backend tự tạo Custodial Stellar Testnet Keypair (mã hóa trước khi lưu) và sinh bộ Recovery Codes một lần (lưu hash). | Phase 1–2 | `BR-01`, `SCR-02` |
+| **FR-AUTH-02** | Đăng nhập & Quản lý Phiên JWT | Đăng nhập bằng Email + mật khẩu; cấp JWT Access Token (`15m`) và Refresh Token (`7d`, lưu trong `FlutterSecureStorage`), hỗ trợ Refresh Token Rotation, xem và thu hồi phiên đăng nhập. | Phase 1–2 | `SCR-01`, `SCR-18` |
+| **FR-AUTH-03** | Khôi phục tài khoản bằng Recovery Code (Không OTP SMS) | Khôi phục mật khẩu bằng Email + Recovery Code một lần (CSPRNG, hash, chống brute-force, giới hạn lần thử); khi thành công vô hiệu hóa mã đã dùng và thu hồi toàn bộ phiên cũ. Tuyệt đối không dùng OTP SMS. | Phase 2 | `SCR-01`, `SCR-17`, `SCR-18` |
+| **FR-AUTH-04** | Quản lý hồ sơ, Đổi mật khẩu & Re-auth | Xem/sửa hồ sơ (SĐT liên hệ tùy chọn), cỡ chữ lớn, đổi mật khẩu, Re-authentication cho thao tác bảo mật nhạy cảm, đăng xuất. | Phase 1–2 | `SCR-25`, `SCR-18` |
+| **FR-AUTH-05** | Sinh trắc học mở khóa thiết bị | Mở khóa ứng dụng bằng vân tay/khuôn mặt ở Phase 5 (không thay thế JWT/RBAC/Re-auth ở Backend). | Phase 5 | `BR-20` |
 
 ### 2.2. Module Quỹ gia đình & Thành viên (`VAULT`)
 
@@ -108,7 +109,7 @@ FamilyVault giải quyết 3 vấn đề cốt lõi của dòng kiều hối gia
 | **NFR-SEC-02** | Chính xác tiền tệ | 100% tính toán số dư VND và đơn vị Stellar dùng kiểu số nguyên (`BigInt` / `i128`); nghiêm cấm `float`/`double` trong phép tính tài chính. |
 | **NFR-SEC-03** | Cách ly quyền truy cập | Mọi API truy xuất quỹ phải qua Guard kiểm tra `user_id` thuộc `vault_members` của `vault_id` đó và có đúng permission; không bao giờ tin số dư hay `user_id` gửi từ Client. |
 | **NFR-SEC-04** | Chống ghi trùng & Race Condition | Mọi mutation tài chính bắt buộc dùng DB Transaction + Pessimistic Row Locking (`SELECT ... FOR UPDATE`) trên bản ghi `sub_funds` và kiểm tra `Idempotency-Key`. |
-| **NFR-SEC-05** | An toàn Log | Tự động che (redact) `password`, `access_token`, `refresh_token`, `otp`, `secret_key`, `encryption_key` khỏi mọi log ứng dụng và báo cáo lỗi. |
+| **NFR-SEC-05** | An toàn Log | Tự động che (redact) `password`, `access_token`, `refresh_token`, `recovery_code`, `secret_key`, `encryption_key` khỏi mọi log ứng dụng và báo cáo lỗi. |
 | **NFR-SEC-06** | Dữ liệu thử nghiệm an toàn | Chỉ sử dụng dữ liệu tổng hợp (synthetic data) và Stellar Testnet; tuyệt đối không dùng tiền thật, Mainnet hoặc dữ liệu cá nhân thật khi phát triển/kiểm thử. |
 | **NFR-REL-01** | Nhất quán On-chain/Off-chain | Nếu Blockchain Testnet đã xác nhận giao dịch nhưng DB chưa kịp cập nhật, trạng thái trung gian được đánh dấu `NEEDS_RECONCILIATION` và được đồng bộ tự động, không mất giao dịch và không giải ngân 2 lần. |
 | **NFR-PERF-01** | Hiệu năng API | Thời gian phản hồi các API đọc (`GET`) nội bộ `< 300ms` (p95); API ghi có tương tác Soroban Testnet xử lý không block UI quá lâu (phản hồi `PENDING_ONCHAIN` hoặc hoàn tất trong `< 8s` tùy độ trễ ledger Stellar ~5s). |
@@ -121,5 +122,5 @@ FamilyVault giải quyết 3 vấn đề cốt lõi của dòng kiều hối gia
 
 ## 4. Tổng hợp số lượng yêu cầu
 
-- **Tổng số Yêu cầu Chức năng (FR):** **36 yêu cầu** (`FR-AUTH-01..05`, `FR-VAULT-01..06`, `FR-CONT-01..04`, `FR-SPEND-01..07`, `FR-RULE-01..03`, `FR-HIST-01..04`, `FR-CHAIN-01..04`, `FR-SEC-01..03`: `5 + 6 + 4 + 7 + 3 + 4 + 4 + 3 = 36 FR`, trong đó **29 FR thuộc MVP**, **4 FR thuộc Nâng cao/một phần**, **3 FR thuộc Tương lai**).
+- **Tổng số Yêu cầu Chức năng (FR):** **36 yêu cầu cốt lõi** trong tài liệu này cộng **10 yêu cầu mở rộng Full Product** (`FR-SEC-AUTH-01..06`, `FR-RPT-01..02`, `FR-MKT-01..04`, `FR-ADM-01..02`, `FR-OPS-01..02` tại [`FULL_PRODUCT_REQUIREMENTS.md`](./FULL_PRODUCT_REQUIREMENTS.md)) bao phủ toàn bộ 30 Module trong lộ trình 9 Phase.
 - **Tổng số Yêu cầu Phi Chức Năng (NFR):** **12 yêu cầu** (`NFR-SEC-01..06`, `NFR-REL-01`, `NFR-PERF-01`, `NFR-UX-01..03`, `NFR-MNT-01`).

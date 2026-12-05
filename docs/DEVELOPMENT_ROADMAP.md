@@ -1,28 +1,69 @@
-# DEVELOPMENT ROADMAP — FAMILYVAULT
+# DEVELOPMENT ROADMAP — FAMILYVAULT (PHASES 0–9)
 
-> **Nguyên tắc chuyển Phase:** Kết thúc mỗi Phase phải nghiệm thu đầy đủ tiêu chí Done (DoD) mới chuyển sang Phase tiếp theo. **Phase 0 dừng tại đây chờ phê duyệt của Stakeholder.**
-
----
-
-## Tổng quan 6 Phase triển khai
-
-| Phase | Tên giai đoạn | Mục tiêu trọng tâm | Tiêu chí nghiệm thu (Exit Criteria) |
-| :--- | :--- | :--- | :--- |
-| **Phase 0** *(Hiện tại)* | **System Analysis & Technical Foundation** | Đọc tài liệu + 16 màn hình Figma, audit môi trường, chuẩn hóa SRS, Business Rules, UI/UX, DB, API, Blockchain, Smart Contract, Bảo mật, Test Plan, RTM. | Đủ 18 tài liệu chuẩn hóa; phát hiện hết mâu thuẫn/thiếu sót; Stakeholder xác nhận `OPEN_DECISIONS.md` và phê duyệt chuyển Phase 1. |
-| **Phase 1** | **Infrastructure, Monorepo & Smart Contract Core** | Khởi tạo monorepo (`apps/mobile`, `apps/backend`, `blockchain/contracts`, `infrastructure/docker-compose.yml`), PostgreSQL + Prisma schema 19 bảng, Auth JWT, Design System Flutter và Soroban Contract `FamilyVaultContract` (biên dịch & unit test pass, deploy Stellar Testnet). | `docker compose up` chạy PostgreSQL khỏe; `prisma migrate` & seed thành công; `stellar contract build` + `cargo test` Pass 100%; Flutter build được APK skeleton với Design System tokens. |
-| **Phase 2** | **Core Family Vault, Member & Contribution Flows** | Implement đầy đủ Auth/OTP mock, Tạo quỹ 2 bước, Mời/Tham gia QR, Trang chủ + 5 quỹ, Đóng góp 3 bước (Simulated FX + Stellar Testnet tx), Blockchain Service + Custodial KMS + Reconciliation Worker. | Tạo được quỹ thật ghi nhận trên Stellar Testnet; đóng góp tạo `tx_hash` thật xem được trên Stellar Expert Testnet; unit & integration test phân bổ 100% và KMS Pass. |
-| **Phase 3** | **Spend Requests, 2/3 Consensus, Emergency & Rules** | Implement Gửi yêu cầu chi (4 tầng phê duyệt), Chi khẩn cấp, Hàng đợi & Chi tiết phê duyệt, Tự hết hạn 24h, Điều chuyển quỹ, Đề xuất & biểu quyết Quy tắc của nhà, đồng bộ toàn bộ với Soroban Contract. | Chạy thông suốt các kịch bản: chi trong hạn mức (tự duyệt), vượt hạn mức (người đóng góp duyệt), chi lớn >= 5tr (2/3 + 1 người đóng góp), cấm tự duyệt, hết hạn 24h hoàn lock, chi khẩn cấp. |
-| **Phase 4** | **History, Reports, Notifications, Audit & Polish** | Implement Lịch sử + Bộ lọc đa chiều, Bottom sheet + Accordion `Chi tiết kỹ thuật`, Xác thực Blockchain & Đối soát, Báo cáo tài chính, Thông báo in-app, Hồ sơ & Chế độ chữ lớn người lớn tuổi, Audit Log viewer, đủ 5 trạng thái UI (Loading/Empty/Error/Success/Offline). | Toàn bộ 30 màn hình hoạt động với dữ liệu API thật (không hard-code); Flutter widget test & Backend E2E test Pass; kiểm tra accessibility & responsiveness trên Android emulator/device. |
-| **Phase 5** | **End-to-End Verification & Demo Hardening** | Kiểm thử bảo mật, race condition (concurrent requests), idempotency, phục hồi lỗi mạng DB ↔ Stellar Testnet, hoàn thiện Swagger & tài liệu vận hành demo. | Tất cả test cases trong `TEST_PLAN.md` được thực thi & đạt ngưỡng Pass; không còn lỗi Critical/High; tạo bản build Android APK thử nghiệm ổn định. |
-| **Phase 6+** *(Sau MVP)* | **Advanced & Ecosystem Expansion** | FCM Push Notification, 2FA/Sinh trắc học, Next.js Web Admin Portal (`apps/admin`), Anchor SEP-24/SEP-6 & Nhà cung cấp thiết bị y tế (sau pháp lý & audit). | Theo kế hoạch mở rộng sản phẩm thương mại. |
+> **Nguyên tắc chuyển Phase:** Kết thúc mỗi Phase phải chạy kiểm thử thực tế, ghi nhận kết quả (`PASS`/`FAIL`/`BLOCKED`/`NOT_TESTED`) và dừng lại chờ Stakeholder review trước khi chuyển sang Phase tiếp theo.
 
 ---
 
-## Kế hoạch chi tiết ngay cho Phase 1 (Sau khi được phê duyệt)
+## Tổng quan Lộ trình 10 Giai đoạn (Phase 0 – Phase 9)
 
-1. **Bước 1.1 — Chốt các điểm trong `OPEN_DECISIONS.md` (`OD-01..OD-12`):** Xác nhận phương án chuẩn từ Stakeholder.
-2. **Bước 1.2 — Khởi tạo Git & Monorepo Skeleton:** Tạo cấu trúc `apps/mobile`, `apps/backend`, `apps/admin` (placeholder), `blockchain/contracts`, `infrastructure/docker-compose.yml`, `.gitignore`.
-3. **Bước 1.3 — Hạ tầng & Database:** Chạy PostgreSQL 16 qua Docker Compose, khởi tạo NestJS + Swagger + Prisma schema (19 bảng) + synthetic seed (`Nhà Lan`).
-4. **Bước 1.4 — Smart Contract Soroban (Rust):** Ghim phiên bản `soroban-sdk` tương thích `stellar 30.0.1` + `rustc 1.100.0`, viết `FamilyVaultContract` (`SC-01..SC-12`), chạy unit test nội bộ và deploy bản v1 lên Stellar Testnet.
-5. **Bước 1.5 — Flutter App Foundation & Design System:** Khởi tạo Flutter project (`flutter create`), cài `flutter_riverpod`, `go_router`, `dio`, `flutter_secure_storage`, xây dựng `FvTheme` + 10 reusable widgets theo `DESIGN_SYSTEM.md` và `SCR-01`, `SCR-02`.
+| Phase | Tên giai đoạn | Trạng thái | Tóm tắt mục tiêu |
+| :---: | :--- | :--- | :--- |
+| **Phase 0** | System Analysis & Technical Foundation | **DONE** | Audit tài liệu Word + 16 màn hình Figma, audit môi trường, kiến trúc 18 tài liệu nền tảng |
+| **Phase 1** | Project Foundation & Initial Implementation | **DONE** | Monorepo, Docker PostgreSQL 16 + Prisma 19 bảng + seed, Backend Auth/Health cơ bản, Flutter Design System, Soroban foundation |
+| **Phase 2** | **Family & Vault Management** *(Hiện tại)* | **IN_PROGRESS** | Nâng cấp Auth Email + Recovery Codes (bỏ OTP SMS), Tạo/Chuyển đổi Vault, 5 Quỹ, Mời/QR, Thành viên/RBAC, Dashboard thật, Đóng góp 3 bước + FX mô phỏng, Stellar Testnet `FVND` SAC + `FamilyVaultContract v2` + `ReconciliationService` |
+| **Phase 3** | Financial Management & Approval Engine | **PENDING** | Chi tiêu 4 tầng, Reservation concurrency, Đồng thuận `2/3` + Snapshot, Cấm tự duyệt, Hết hạn 24h, Chi khẩn cấp, Điều chuyển quỹ, Đề xuất & biểu quyết Quy tắc của nhà (100%) |
+| **Phase 4** | Complete Stellar & Soroban Integration | **PENDING** | Hoàn thiện toàn bộ on-chain state machine cho Chi tiêu/Phê duyệt/Khẩn cấp/Điều chuyển/Quy tắc trên Soroban, Multisig Vault Account 2/3, Worker đối soát tự động & xử lý lệch trạng thái |
+| **Phase 5** | Complete Mobile Application | **PENDING** | Hoàn thiện toàn bộ UI còn thiếu: Lịch sử đa chiều + Chi tiết kỹ thuật, Phân tích tài chính, Xuất PDF/Excel, Trung tâm Thông báo đầy đủ, Sinh trắc học mở khóa, Accessibility nâng cao & i18n (`vi`/`en`) |
+| **Phase 6** | Healthcare Marketplace | **PENDING** | Danh mục thiết bị y tế & nhà cung cấp mô phỏng, Giỏ hàng theo quỹ, Yêu cầu mua -> Phê duyệt `2/3`, Thanh toán `FVND` Testnet qua Adapter, Quản lý đơn hàng |
+| **Phase 7** | Web Administration | **PENDING** | Next.js + TypeScript + Tailwind CSS (`apps/admin`): Đăng nhập Admin, Quản trị Catalog/Đối tác Y tế, Giám sát Hệ thống, Xem Audit Log & Đối soát Blockchain (không backdoor tài chính) |
+| **Phase 8** | Security & Quality Assurance | **PENDING** | Penetration & Concurrency testing, Security Monitoring rules, Backup & Restore rehearsal, Fuzz/edge tests Smart Contract, Full E2E Mobile + Web + Backend + Testnet |
+| **Phase 9** | Deployment & Final Release | **PENDING** | Đóng gói Docker production-like, CI/CD verification, Build Release APK (HTTPS enforced), Tài liệu vận hành & Bàn giao đồ án hoàn chỉnh |
 
+---
+
+## Chi tiết Phạm vi, Deliverables, API/UI, Test Cases & Acceptance Criteria từng Phase
+
+### Phase 2 — Family & Vault Management *(Đang triển khai)*
+- **Dependencies:** Phase 1 hoàn tất (`familyvault-postgres` healthy, Git checkpoint đã tạo).
+- **Phạm vi:**
+  - Chuyển Auth sang Email + Password, Recovery Code một lần, Quản lý phiên, Đổi mật khẩu, Re-auth (xóa bỏ hoàn toàn OTP SMS).
+  - Quản lý Quỹ gia đình (tạo quỹ, chọn kích hoạt trong 5 quỹ, mục tiêu, chuyển đổi đa quỹ), Mời/QR/Deep-link nội bộ + Thời hạn + Thu hồi, RBAC per-vault (chống tự nâng quyền), Dashboard thật (`SCR-05`), Chi tiết quỹ (`SCR-06`), Đóng góp 3 bước (`SCR-07..10`) + FX mô phỏng, `BlockchainModule` + `ReconciliationService` + `FamilyVaultContract v2` (thực sự chuyển `FVND` SAC vào địa chỉ Contract).
+- **API & UI:** `/auth/*` (nâng cấp), `/vaults`, `/vaults/join`, `/vaults/:id/summary`, `/vaults/:id/sub-funds/:subFundId`, `/vaults/:id/invitations`, `/vaults/:id/members`, `/vaults/:id/fx-quote`, `/vaults/:id/contributions`, `/vaults/:id/blockchain/*`, `/notifications`; UI `SCR-01..10`, `SCR-15`, `SCR-17`, `SCR-18` (Security & Recovery Codes), `SCR-19`, `SCR-22`, `SCR-25`, `SCR-26`, `SCR-30`.
+- **Test Cases:** Auth Email & Recovery Code brute-force/single-use/revocation, Cross-vault `403`, Expired/Revoked/Duplicate invitation, Invalid allocation != 100%, Expired FX quote, Duplicate `Idempotency-Key`, Soroban `FVND` SAC custody & Reconciliation recovery, Flutter analyze/test/APK & Android Emulator verification (nếu có AVD/device).
+- **Acceptance Criteria:** 100% Backend/Soroban/Flutter tests PASS; giao dịch đóng góp chuyển `FVND` thật vào `FamilyVaultContract` trên Testnet và đối soát khớp 3 chiều (PostgreSQL ↔ Soroban State ↔ `FVND` SAC balance); không có lỗi Critical/High.
+
+### Phase 3 — Financial Management & Approval Engine
+- **Dependencies:** Phase 2 nghiệm thu.
+- **Phạm vi:** `SpendsModule`, `ApprovalsModule`, `TransfersModule`, `RulesModule`, Scheduler hết hạn 24h, Reservation (`locked_pending_vnd`) + `SELECT ... FOR UPDATE`.
+- **API & UI:** `/spend-requests/*`, `/transfers/*`, `/rules/*`; UI `SCR-11`, `SCR-12`, `SCR-16`, `SCR-20`, `SCR-21`, `SCR-23`, `SCR-27`, `SCR-28`.
+- **Test Cases & Exit Criteria:** Chi trong hạn mức, vượt hạn mức, chi lớn `2/3`, cấm tự duyệt, snapshot không giảm ngưỡng, hết hạn 24h hoàn reservation, chi khẩn cấp, điều chuyển quỹ, đổi quy tắc 100%, concurrent double-spend protection.
+
+### Phase 4 — Complete Stellar & Soroban Integration
+- **Dependencies:** Phase 3 nghiệm thu.
+- **Phạm vi:** Đưa toàn bộ `create_spend_proposal`, `approve_spend`, `reject_spend`, `execute_spend`, `execute_emergency_spend`, `transfer_subfund`, `update_rules`, `expire_proposal` lên Soroban + Multisig Vault 2/3 + Worker đối soát tự động.
+- **Acceptance Criteria:** Mọi giải ngân Testnet đều đi qua Smart Contract, không có đường rút trực tiếp từ custodial wallet; reconciliation worker xử lý thành công kịch bản crash giữa chừng.
+
+### Phase 5 — Complete Mobile Application
+- **Dependencies:** Phase 4 nghiệm thu.
+- **Phạm vi:** Lịch sử (`SCR-13`, `SCR-14`), Báo cáo & Xuất PDF/Excel (`SCR-24`), Audit Log UI (`SCR-29`), Sinh trắc học mở khóa, 5 trạng thái UI chuẩn trên 100% màn hình, i18n `vi`/`en` hoàn chỉnh.
+- **Acceptance Criteria:** Toàn bộ luồng Mobile chạy mượt trên Android Emulator/Device không lỗi overflow khi tăng cỡ chữ người lớn tuổi.
+
+### Phase 6 — Healthcare Marketplace
+- **Dependencies:** Phase 3 & 4 nghiệm thu.
+- **Phạm vi:** `MarketplaceModule` (sản phẩm, nhà cung cấp mô phỏng, giỏ hàng, `PurchaseRequest` gắn `SpendRequest` theo luật 2/3, thanh toán `FVND` Testnet qua Adapter, quản lý đơn hàng).
+- **Acceptance Criteria:** Đơn hàng chỉ chuyển trạng thái đã thanh toán sau khi `SpendRequest` được duyệt hợp lệ và `FVND` được giải ngân qua Smart Contract.
+
+### Phase 7 — Web Administration (`apps/admin`)
+- **Dependencies:** Phase 6 nghiệm thu.
+- **Phạm vi:** Next.js + TypeScript + Tailwind CSS kết nối NestJS Admin APIs (RBAC Admin tách biệt, quản lý catalog/đối tác, giám sát Audit Log, Blockchain Reconciliation, Security Alerts; cấm Admin thao túng số dư/phê duyệt/mật khẩu).
+- **Acceptance Criteria:** Build Next.js thành công; Admin E2E tests xác nhận không có privilege escalation vào tài sản quỹ.
+
+### Phase 8 — Security & Quality Assurance
+- **Dependencies:** Phase 7 nghiệm thu.
+- **Phạm vi:** Security audit toàn hệ thống, load/concurrency tests, Backup & Restore verification, Security Monitoring alerts, hồi quy toàn bộ `TEST_PLAN.md`.
+- **Acceptance Criteria:** 0 lỗ hổng Critical/High; backup/restore script phục hồi chính xác dữ liệu tài chính BigInt & Audit Log.
+
+### Phase 9 — Deployment & Final Release
+- **Dependencies:** Phase 8 nghiệm thu.
+- **Phạm vi:** Docker Compose staging/demo stack, Release Android APK (HTTPS enforced, obfuscation check), tài liệu vận hành & báo cáo nghiệm thu cuối khóa.
+- **Acceptance Criteria:** Toàn bộ 30 Module hoạt động thực tế đầu-cuối trên Stellar Testnet với dữ liệu synthetic, sẵn sàng bảo vệ/bàn giao.

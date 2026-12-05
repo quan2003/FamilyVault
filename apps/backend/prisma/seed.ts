@@ -122,7 +122,7 @@ async function main() {
   const userMap = new Map<string, string>();
   for (const spec of usersSpec) {
     const user = await prisma.user.upsert({
-      where: { phoneNumber: spec.phoneNumber },
+      where: { email: spec.email },
       update: { fullName: spec.fullName, locationRegion: spec.locationRegion },
       create: {
         phoneNumber: spec.phoneNumber,

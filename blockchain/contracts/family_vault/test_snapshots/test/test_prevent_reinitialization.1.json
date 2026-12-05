@@ -268,6 +268,14 @@
                 "map": [
                   {
                     "key": {
+                      "symbol": "contract_version"
+                    },
+                    "val": {
+                      "u32": 2
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "fvnd_asset_sac"
                     },
                     "val": {
@@ -783,6 +791,14 @@
                           ]
                         }
                       ]
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "total_balance"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {

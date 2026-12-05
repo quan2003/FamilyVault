@@ -35,15 +35,18 @@
 
 ## 2. Danh mục Endpoints theo Module
 
-### 2.1. `AuthModule` (`/auth`, `/users`)
+### 2.1. `AuthModule` (`/auth`, `/users`) — Không sử dụng OTP SMS
 | ID | Method & Path | Mô tả | Auth / Guard |
 | :--- | :--- | :--- | :--- |
-| **API-AUTH-01** | `POST /auth/register` | Đăng ký tài khoản + tự tạo Custodial Stellar Testnet Keypair (async/tx). | Public |
-| **API-AUTH-02** | `POST /auth/login` | Đăng nhập SĐT/email + password -> trả `accessToken`, `refreshToken`, `user`. | Public |
-| **API-AUTH-03** | `POST /auth/otp/request` & `POST /auth/otp/verify` | Gửi và xác thực OTP đăng nhập / quên mật khẩu (Synthetic Demo OTP ở Phase 1, không dùng cho production). | Public |
-| **API-AUTH-04** | `POST /auth/refresh` | Đổi `refreshToken` lấy cặp token mới (Refresh Token Rotation). | Public (Token) |
+| **API-AUTH-01** | `POST /auth/register` | Đăng ký bằng Email + Password (+ SĐT liên hệ tùy chọn), tự tạo Custodial Stellar Testnet Keypair và trả về bộ 8 Recovery Codes (hiển thị 1 lần). | Public |
+| **API-AUTH-02** | `POST /auth/login` | Đăng nhập bằng Email + password -> trả `accessToken`, `refreshToken`, `user`. | Public |
+| **API-AUTH-03** | `POST /auth/recover` | Khôi phục mật khẩu bằng Email + Recovery Code một lần -> đổi mật khẩu, vô hiệu hóa mã đã dùng, thu hồi toàn bộ phiên cũ. | Public (Rate-limited) |
+| **API-AUTH-04** | `POST /auth/refresh` | Đổi `refreshToken` lấy cặp token mới (Refresh Token Rotation + Reuse Detection). | Public (Token) |
 | **API-AUTH-05** | `POST /auth/logout` | Thu hồi `refreshToken` hiện tại. | JWT |
-| **API-AUTH-06** | `GET /users/me` & `PATCH /users/me` | Xem/cập nhật hồ sơ, tùy chọn cỡ chữ lớn `elderLargeFont`. | JWT |
+| **API-AUTH-06** | `GET /users/me` & `PATCH /users/me` | Xem/cập nhật hồ sơ (SĐT tùy chọn, `elderLargeFont`). | JWT |
+| **API-AUTH-07** | `POST /auth/change-password` | Đổi mật khẩu (bắt buộc nhập mật khẩu hiện tại, thu hồi phiên khác nếu chọn). | JWT |
+| **API-AUTH-08** | `GET /auth/sessions` & `DELETE /auth/sessions/:sessionId` | Xem danh sách phiên đăng nhập đang hoạt động và thu hồi từng phiên hoặc tất cả phiên khác. | JWT |
+| **API-AUTH-09** | `POST /auth/reauth` & `POST /auth/recovery-codes/regenerate` | Xác thực lại mật khẩu cho thao tác nhạy cảm và cấp lại bộ Recovery Codes mới (vô hiệu hóa bộ cũ). | JWT + Re-auth |
 
 ### 2.2. `VaultsModule` & `MembersModule` (`/vaults`)
 | ID | Method & Path | Mô tả | Auth / Guard |
@@ -52,8 +55,8 @@
 | **API-VAULT-02** | `GET /vaults` | Danh sách các quỹ gia đình mà user đang là thành viên active. | JWT |
 | **API-VAULT-03** | `GET /vaults/:vaultId/summary` | Dữ liệu màn hình Trang chủ: tổng số dư, trạng thái Stellar, số yêu cầu chờ user duyệt, 5 thẻ quỹ thành phần. | `VaultMemberGuard` |
 | **API-VAULT-04** | `GET /vaults/:vaultId/sub-funds/:subFundId` | Chi tiết quỹ thành phần: số dư, mục tiêu, hạn mức, đã dùng tháng này, thành viên được phép chi, giao dịch gần đây. | `VaultMemberGuard` |
-| **API-VAULT-05** | `POST /vaults/:vaultId/invitations` | Sinh mã mời / link QR tham gia quỹ. | `CAN_MANAGE_MEMBERS` |
-| **API-VAULT-06** | `POST /vaults/join` | Tham gia quỹ bằng `inviteCode`. | JWT |
+| **API-VAULT-05** | `POST /vaults/:vaultId/invitations` & `DELETE /vaults/:vaultId/invitations/:invitationId` | Sinh mã mời / link QR tham gia quỹ (có thời hạn) và thu hồi mã mời chưa dùng. | `CAN_MANAGE_MEMBERS` |
+| **API-VAULT-06** | `POST /vaults/join` & `GET /vaults/invitations/:inviteCode/preview` | Xem trước thông tin quỹ từ mã mời/QR và tham gia quỹ (chống trùng lặp/hết hạn/thu hồi). | JWT |
 | **API-VAULT-07** | `GET /vaults/:vaultId/members` | Danh sách thành viên kèm quyền hạn & danh sách lời mời đang chờ. | `VaultMemberGuard` |
 | **API-VAULT-08** | `PATCH /vaults/:vaultId/members/:memberId/permissions` | Đề xuất hoặc cập nhật quyền thành viên theo quy tắc đồng thuận. | `VaultMemberGuard` |
 | **API-VAULT-09** | `POST /vaults/:vaultId/leave` | Kiểm tra điều kiện & thực hiện rời quỹ / bàn giao Người đóng góp chính. | `VaultMemberGuard` |
@@ -100,4 +103,11 @@
 | **API-CHAIN-01** | `GET /vaults/:vaultId/blockchain/status` | Thông tin Stellar Vault Public Key, Soroban Contract ID, danh sách bản ghi on-chain và trạng thái đối soát. | `VaultMemberGuard` |
 | **API-CHAIN-02** | `POST /vaults/:vaultId/blockchain/reconcile` | Kích hoạt đối soát thủ công các bản ghi `PENDING_ONCHAIN` / `NEEDS_RECONCILIATION` với Stellar Testnet RPC. | `VaultMemberGuard` |
 | **API-AUDIT-01** | `GET /vaults/:vaultId/audit-logs` | Truy vấn nhật ký kiểm toán của quỹ (có phân trang & lọc action). | `VaultMemberGuard` |
+
+### 2.9. Endpoints Mở rộng Full Product (Phase 5–7)
+| ID | Method & Path | Mô tả | Phase |
+| :--- | :--- | :--- | :---: |
+| **API-RPT-02** | `GET /vaults/:vaultId/reports/export?format=pdf\|xlsx` | Xuất báo cáo tài chính PDF/Excel. | Phase 5 |
+| **API-MKT-01..03** | `GET /marketplace/products`, `POST /vaults/:vaultId/cart`, `POST /vaults/:vaultId/purchase-requests`, `GET /vaults/:vaultId/orders` | Danh mục sản phẩm y tế, giỏ hàng, gửi yêu cầu mua (qua phê duyệt 2/3) và đơn hàng mô phỏng. | Phase 6 |
+| **API-ADM-01..02** | `GET /admin/overview`, `GET/POST/PATCH /admin/products`, `GET /admin/audit-logs`, `GET /admin/reconciliation` | API cho Next.js Web Admin (cấm thao túng số dư/mật khẩu/phê duyệt). | Phase 7 |
 

@@ -4,11 +4,11 @@
 
 | Yêu cầu (SRS) | Quy tắc (BR) | Màn hình UI | Module Backend | API Endpoint | Bảng Database | Smart Contract | Test Case | Phạm vi |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `FR-AUTH-01` Đăng ký & Ví lưu ký | `BR-01` | `SCR-02` | `AuthModule`, `BlockchainModule` | `API-AUTH-01` | `users`, `custodial_keys` | — *(tạo keypair Testnet)* | `TC-AUTH-01` | MVP |
-| `FR-AUTH-02` Đăng nhập & JWT Rotation | `BR-20` | `SCR-01` | `AuthModule`, `AuditModule` | `API-AUTH-02`, `API-AUTH-04`, `API-AUTH-05` | `users`, `refresh_tokens`, `audit_logs` | — | `TC-AUTH-02`, `TC-AUTH-03`, `TC-SEC-01` | MVP |
-| `FR-AUTH-03` OTP & Quên mật khẩu | — | `SCR-17`, `SCR-18` | `AuthModule` | `API-AUTH-03` | `users`, `audit_logs` | — | `TC-AUTH-01` *(mở rộng)* | MVP (Mock) / Nâng cao |
-| `FR-AUTH-04` Hồ sơ & Cỡ chữ lớn | — | `SCR-25` | `UsersModule` | `API-AUTH-06` | `users` | — | `TC-UI-01` | MVP |
-| `FR-AUTH-05` 2FA & Sinh trắc học | `BR-20` | `SCR-25` | `AuthModule` | `— (Phase 6+)` | `users` | — | `— (Phase 6+)` | Nâng cao |
+| `FR-AUTH-01` Đăng ký Email + Ví lưu ký + Recovery Codes | `BR-01` | `SCR-02`, `SCR-18` | `AuthModule`, `CryptoModule` | `API-AUTH-01` | `users`, `custodial_keys`, `recovery_codes` | — *(tạo keypair Testnet)* | `TC-AUTH-01` | Phase 1–2 |
+| `FR-AUTH-02` Đăng nhập Email & Quản lý Phiên JWT | `BR-20` | `SCR-01`, `SCR-18` | `AuthModule`, `AuditModule` | `API-AUTH-02`, `API-AUTH-04`, `API-AUTH-05`, `API-AUTH-08` | `users`, `refresh_tokens`, `audit_logs` | — | `TC-AUTH-02`, `TC-AUTH-03`, `TC-SEC-01` | Phase 1–2 |
+| `FR-AUTH-03` Khôi phục bằng Recovery Code (Không OTP SMS) | `BR-20` | `SCR-01`, `SCR-17`, `SCR-18` | `AuthModule`, `AuditModule` | `API-AUTH-03`, `API-AUTH-09` | `users`, `recovery_codes`, `refresh_tokens`, `audit_logs` | — | `TC-AUTH-04` | Phase 2 |
+| `FR-AUTH-04` Hồ sơ, Đổi mật khẩu & Re-auth | `BR-20` | `SCR-25`, `SCR-18` | `UsersModule`, `AuthModule` | `API-AUTH-06`, `API-AUTH-07`, `API-AUTH-09` | `users`, `refresh_tokens`, `audit_logs` | — | `TC-AUTH-05`, `TC-UI-01` | Phase 1–2 |
+| `FR-AUTH-05` Sinh trắc học mở khóa thiết bị | `BR-20` | `SCR-25` | `— (Client local_auth)` | — | `users` | — | `— (Phase 5)` | Phase 5 |
 | `FR-VAULT-01` Tạo quỹ & 5 quỹ thành phần | `BR-06`, `BR-07` | `SCR-03` | `VaultsModule`, `BlockchainModule` | `API-VAULT-01` | `family_vaults`, `vault_members`, `sub_funds`, `vault_rules`, `custodial_keys`, `blockchain_records` | `SC-01` (`initialize_vault`) | `TC-VAULT-01` | MVP |
 | `FR-VAULT-02` Mời & Tham gia QR/Mã mời | `BR-05` | `SCR-04`, `SCR-19` | `MembersModule` | `API-VAULT-05`, `API-VAULT-06` | `vault_invitations`, `vault_members`, `audit_logs` | `SC-02` (`update_members`) | `TC-VAULT-01`, `TC-VAULT-02` | MVP |
 | `FR-VAULT-03` Chuyển đổi quỹ gia đình | `BR-02` | `SCR-05`, `SCR-25` | `VaultsModule` | `API-VAULT-02`, `API-VAULT-03` | `family_vaults`, `vault_members` | — | `TC-VAULT-02` | MVP |
@@ -34,7 +34,9 @@
 | `FR-CHAIN-01..04` Ví Testnet, Soroban & Đối soát | `BR-09`, `BR-18`, `BR-19` | `SCR-10`, `SCR-14`, `SCR-26` | `BlockchainModule` | `API-CHAIN-01`, `API-CHAIN-02` | `custodial_keys`, `blockchain_records` | `SC-01..SC-12` | `TC-CHAIN-01`, `TC-CHAIN-02` | MVP |
 | `FR-SEC-01` Nhật ký Kiểm toán (Audit Log) | `BR-20` | `SCR-29` | `AuditModule` | `API-AUDIT-01` | `audit_logs` | — | `TC-SEC-01` | MVP |
 | `FR-SEC-02` Khóa khẩn cấp tài khoản | `BR-20` | `SCR-25`, `SCR-15` | `AuthModule`, `MembersModule` | `— (Phase 6+)` | `users`, `refresh_tokens`, `vault_members`, `audit_logs` | `SC-02` | `— (Phase 6+)` | Nâng cao |
-| `FR-SEC-03` Cổng Quản trị Web Admin | — | `apps/admin` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | `— (Future)` | Tương lai |
+| `FR-MKT-01..04` Healthcare Marketplace, Giỏ hàng, Duyệt mua & Đơn hàng | `BR-10`, `BR-11` | `SCR-31..33` | `MarketplaceModule`, `SpendsModule` | `API-MKT-01..03` | `healthcare_products`, `cart_items`, `purchase_requests`, `orders` | `SC-05..SC-08` | `— (Phase 6)` | Phase 6 |
+| `FR-RPT-02` Xuất báo cáo PDF / Excel | — | `SCR-34` | `ReportsModule` | `API-RPT-02` | `transactions`, `contributions` | — | `— (Phase 5)` | Phase 5 |
+| `FR-SEC-03` / `FR-ADM-01..02` Cổng Quản trị Web Admin & Giám sát | `BR-03`, `BR-20` | `SCR-35` (`apps/admin`) | `AdminModule` | `API-ADM-01..02` | `audit_logs`, `blockchain_records`, `healthcare_products` | — | `— (Phase 7)` | Phase 7 |
 
 ### Truy vết Yêu cầu Phi chức năng (NFR -> Cơ chế kỹ thuật & Kiểm thử)
 | NFR | Cơ chế thực thi | Tài liệu chi tiết | Kiểm thử |

@@ -6,13 +6,19 @@ import {
   Module,
   NotFoundException,
   Patch,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { LocationRegion } from '@prisma/client';
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { Request } from 'express';
+import {
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { PrismaService } from '../prisma/prisma.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser, JwtUserPayload } from '../auth/current-user.decorator';
@@ -24,6 +30,12 @@ export class UpdateProfileDto {
   @MinLength(2)
   @MaxLength(120)
   fullName?: string;
+
+  @ApiPropertyOptional({ example: '0905123456', description: 'Số điện thoại liên hệ tùy chọn' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9+]{9,15}$/, { message: 'Số điện thoại liên hệ không hợp lệ.' })
+  phoneNumber?: string;
 
   @ApiPropertyOptional({ enum: LocationRegion })
   @IsOptional()
@@ -46,8 +58,8 @@ export class UsersService {
       select: {
         id: true,
         fullName: true,
-        phoneNumber: true,
         email: true,
+        phoneNumber: true,
         locationRegion: true,
         elderLargeFont: true,
         status: true,
@@ -67,10 +79,15 @@ export class UsersService {
       select: { stellarPublicKey: true, isFundedTestnet: true },
     });
 
+    const activeRecoveryCodesCount = await this.prisma.recoveryCode.count({
+      where: { userId, usedAt: null, revokedAt: null },
+    });
+
     return {
       ...user,
       stellarPublicKey: custodialKey?.stellarPublicKey ?? null,
       walletMode: 'CUSTODIAL_DEMO_TESTNET',
+      activeRecoveryCodesCount,
     };
   }
 
@@ -79,14 +96,15 @@ export class UsersService {
       where: { id: userId },
       data: {
         ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
+        ...(dto.phoneNumber !== undefined ? { phoneNumber: dto.phoneNumber.trim() } : {}),
         ...(dto.locationRegion !== undefined ? { locationRegion: dto.locationRegion } : {}),
         ...(dto.elderLargeFont !== undefined ? { elderLargeFont: dto.elderLargeFont } : {}),
       },
       select: {
         id: true,
         fullName: true,
-        phoneNumber: true,
         email: true,
+        phoneNumber: true,
         locationRegion: true,
         elderLargeFont: true,
         status: true,
@@ -113,7 +131,7 @@ export class UsersController {
 
   @Patch('me')
   @ApiOperation({ summary: 'Update authenticated user profile preferences' })
-  updateMe(@CurrentUser() user: JwtUserPayload, @Body() dto: UpdateProfileDto, @Req() _req: Request) {
+  updateMe(@CurrentUser() user: JwtUserPayload, @Body() dto: UpdateProfileDto) {
     return this.usersService.updateMe(user.sub, dto);
   }
 }
@@ -124,4 +142,3 @@ export class UsersController {
   exports: [UsersService],
 })
 export class UsersModule {}
-

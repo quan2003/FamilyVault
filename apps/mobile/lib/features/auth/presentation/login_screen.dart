@@ -21,13 +21,13 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _identifierController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
 
   @override
   void dispose() {
-    _identifierController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -39,14 +39,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     await ref
         .read(authProvider.notifier)
         .login(
-          identifier: _identifierController.text,
+          email: _emailController.text,
           password: _passwordController.text,
         );
-  }
-
-  void _showNotice(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -108,9 +103,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           const SizedBox(height: 14),
                         ],
                         FvTextField(
-                          label: l10n.loginIdentifierLabel,
-                          controller: _identifierController,
-                          hintText: l10n.loginIdentifierHint,
+                          label: l10n.loginEmailLabel,
+                          controller: _emailController,
+                          hintText: l10n.loginEmailHint,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           validator: (value) {
@@ -118,8 +113,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             if (v.isEmpty) {
                               return l10n.validationRequired;
                             }
-                            if (v.length < 6) {
-                              return l10n.validationIdentifierInvalid;
+                            if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                .hasMatch(v)) {
+                              return l10n.validationEmailInvalid;
                             }
                             return null;
                           },
@@ -154,13 +150,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             return null;
                           },
                         ),
+                        const SizedBox(height: 8),
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
-                            onPressed: () =>
-                                _showNotice(l10n.loginOtpDemoNotice),
+                            onPressed: () => context.push('/recover'),
                             child: Text(
-                              l10n.loginForgotPassword,
+                              l10n.loginRecoverLink,
                               style: const TextStyle(
                                 color: FvColors.primary,
                                 fontWeight: FontWeight.w600,
@@ -174,32 +170,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           label: l10n.loginButton,
                           isLoading: authState.isSubmitting,
                           onPressed: _handleLogin,
-                        ),
-                        const SizedBox(height: 18),
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Divider(color: FvColors.borderDefault),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                l10n.loginOr,
-                                style: FvTypography.bodySecondary,
-                              ),
-                            ),
-                            const Expanded(
-                              child: Divider(color: FvColors.borderDefault),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        FvSecondaryButton(
-                          label: l10n.loginOtpButton,
-                          icon: Icons.chat_bubble_outline,
-                          onPressed: () => _showNotice(l10n.loginOtpDemoNotice),
                         ),
                         const Spacer(),
                         const SizedBox(height: 24),
@@ -232,7 +202,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               style: FvTypography.bodySecondary,
                             ),
                             GestureDetector(
-                              onTap: () => _showNotice(l10n.loginInviteNotice),
+                              onTap: () => context.push('/register'),
                               child: Text(
                                 l10n.loginJoinLink,
                                 style: const TextStyle(

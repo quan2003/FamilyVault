@@ -1,6 +1,7 @@
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, symbol_short, Address, BytesN, Env, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN,
+    Env, Vec,
 };
 
 /// 1 FVND (FamilyVault Demo VND) = 1 VND simulated, with 7 Stellar Asset Contract decimals.
@@ -56,6 +57,13 @@ pub struct SubFundState {
 }
 
 #[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContributionAllocation {
+    pub category: SubFundCategory,
+    pub amount_vnd: i128,
+}
+
+#[contracttype]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProposalStatus {
     Pending = 0,
@@ -74,6 +82,8 @@ pub struct VaultRecord {
     pub rules: VaultRules,
     pub sub_funds: Vec<SubFundState>,
     pub members: Vec<MemberPermissions>,
+    pub total_balance: i128,
+    pub contract_version: u32,
     pub initialized: bool,
 }
 
@@ -81,6 +91,34 @@ pub struct VaultRecord {
 #[derive(Clone)]
 pub enum DataKey {
     Vault(BytesN<32>),
+    Contribution(BytesN<32>, BytesN<32>),
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VaultInitializedEvent {
+    #[topic]
+    pub vault_id: BytesN<32>,
+    pub fvnd_asset_sac: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MembersUpdatedEvent {
+    #[topic]
+    pub vault_id: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContributionRecordedEvent {
+    #[topic]
+    pub vault_id: BytesN<32>,
+    #[topic]
+    pub contribution_id: BytesN<32>,
+    pub contributor: Address,
+    pub total_vnd: i128,
+    pub base_units: i128,
 }
 
 #[contracterror]
@@ -105,6 +143,8 @@ pub enum ContractError {
     ArithmeticOverflow = 16,
     InvalidVaultSetup = 17,
     InsufficientApprovers = 18,
+    DuplicateContribution = 19,
+    InactiveSubFund = 20,
 }
 
 /// Exact integer ceil(2 * eligible_approvers / 3) per OD-06.
@@ -143,7 +183,6 @@ pub fn fvnd_base_units_to_vnd(base_units: i128) -> Result<i128, ContractError> {
 pub fn month_epoch_vn(unix_timestamp_secs: u64) -> u64 {
     let vn_secs = unix_timestamp_secs.saturating_add(VN_UTC_OFFSET_SECS);
     let days = (vn_secs / 86_400) as i64;
-    // Howard Hinnant's civil-from-days algorithm
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = (z - era * 146_097) as u64;
@@ -176,6 +215,16 @@ fn has_active_primary_contributor(members: &Vec<MemberPermissions>) -> bool {
         }
     }
     false
+}
+
+fn category_index(cat: SubFundCategory) -> u32 {
+    match cat {
+        SubFundCategory::Living => 0,
+        SubFundCategory::Education => 1,
+        SubFundCategory::Healthcare => 2,
+        SubFundCategory::Emergency => 3,
+        SubFundCategory::Savings => 4,
+    }
 }
 
 #[contract]
@@ -246,20 +295,25 @@ impl FamilyVaultContract {
 
         let record = VaultRecord {
             vault_id: vault_id.clone(),
-            fvnd_asset_sac,
+            fvnd_asset_sac: fvnd_asset_sac.clone(),
             rules,
             sub_funds,
             members,
+            total_balance: 0,
+            contract_version: 2,
             initialized: true,
         };
 
         env.storage().persistent().set(&key, &record);
-        env.events().publish((symbol_short!("VAULT"), symbol_short!("INIT")), vault_id);
+        VaultInitializedEvent {
+            vault_id,
+            fvnd_asset_sac,
+        }
+        .publish(&env);
         Ok(())
     }
 
-    /// SC-02 (Phase 1 Foundation): Updates vault member list, enforcing caller authority and primary contributor retention.
-    /// Note: Phase 3 adds full multi-member 100% proposal voting before member permission mutations.
+    /// SC-02: Updates vault member list, enforcing caller authority and primary contributor retention.
     pub fn update_members(
         env: Env,
         vault_id: BytesN<32>,
@@ -292,7 +346,120 @@ impl FamilyVaultContract {
 
         record.members = updated_members;
         env.storage().persistent().set(&key, &record);
-        env.events().publish((symbol_short!("VAULT"), symbol_short!("MEM_UPD")), vault_id);
+        MembersUpdatedEvent { vault_id }.publish(&env);
+        Ok(())
+    }
+
+    /// SC-04 (v2.0.0): Atomically transfers real FVND SAC tokens from funding_source into the contract's custody,
+    /// prevents duplicate contribution_id, verifies contributor permission and active sub-funds, and updates balances.
+    pub fn record_contribution(
+        env: Env,
+        vault_id: BytesN<32>,
+        contribution_id: BytesN<32>,
+        contributor: Address,
+        funding_source: Address,
+        total_vnd: i128,
+        allocations: Vec<ContributionAllocation>,
+    ) -> Result<(), ContractError> {
+        contributor.require_auth();
+        funding_source.require_auth();
+
+        let vault_key = DataKey::Vault(vault_id.clone());
+        let mut record: VaultRecord = env
+            .storage()
+            .persistent()
+            .get(&vault_key)
+            .ok_or(ContractError::VaultNotFound)?;
+
+        let contrib_key = DataKey::Contribution(vault_id.clone(), contribution_id.clone());
+        if env.storage().persistent().has(&contrib_key) {
+            return Err(ContractError::DuplicateContribution);
+        }
+
+        let mut can_contrib = false;
+        for m in record.members.iter() {
+            if m.address == contributor && m.active && m.can_contribute {
+                can_contrib = true;
+                break;
+            }
+        }
+        if !can_contrib {
+            return Err(ContractError::UnauthorizedMember);
+        }
+
+        if total_vnd <= 0 || allocations.is_empty() {
+            return Err(ContractError::InvalidAmount);
+        }
+
+        let mut seen = [false; 5];
+        let mut allocated_sum: i128 = 0;
+
+        for alloc in allocations.iter() {
+            if alloc.amount_vnd < 0 {
+                return Err(ContractError::InvalidAmount);
+            }
+            let idx = category_index(alloc.category);
+            if seen[idx as usize] {
+                return Err(ContractError::InvalidAllocationSum);
+            }
+            seen[idx as usize] = true;
+
+            let sf = record
+                .sub_funds
+                .get(idx)
+                .ok_or(ContractError::InvalidVaultSetup)?;
+            if alloc.amount_vnd > 0 && !sf.active {
+                return Err(ContractError::InactiveSubFund);
+            }
+            allocated_sum = allocated_sum
+                .checked_add(alloc.amount_vnd)
+                .ok_or(ContractError::ArithmeticOverflow)?;
+        }
+
+        if allocated_sum != total_vnd {
+            return Err(ContractError::InvalidAllocationSum);
+        }
+
+        let base_units = vnd_to_fvnd_base_units(total_vnd)?;
+
+        // Real Stellar Asset Contract transfer into contract custody
+        let token_client = token::Client::new(&env, &record.fvnd_asset_sac);
+        token_client.transfer(&funding_source, &env.current_contract_address(), &base_units);
+
+        // Apply sub-fund balance increments safely
+        for alloc in allocations.iter() {
+            if alloc.amount_vnd == 0 {
+                continue;
+            }
+            let idx = category_index(alloc.category);
+            let mut sf = record
+                .sub_funds
+                .get(idx)
+                .ok_or(ContractError::InvalidVaultSetup)?;
+            sf.balance = sf
+                .balance
+                .checked_add(alloc.amount_vnd)
+                .ok_or(ContractError::ArithmeticOverflow)?;
+            record.sub_funds.set(idx, sf);
+        }
+
+        record.total_balance = record
+            .total_balance
+            .checked_add(total_vnd)
+            .ok_or(ContractError::ArithmeticOverflow)?;
+
+        env.storage().persistent().set(&contrib_key, &true);
+        env.storage().persistent().set(&vault_key, &record);
+
+        ContributionRecordedEvent {
+            vault_id,
+            contribution_id,
+            contributor,
+            total_vnd,
+            base_units,
+        }
+        .publish(&env);
+
         Ok(())
     }
 
@@ -303,6 +470,21 @@ impl FamilyVaultContract {
             .persistent()
             .get(&key)
             .ok_or(ContractError::VaultNotFound)
+    }
+
+    /// Reconciliation helper: returns real on-chain FVND SAC balance held by this contract in base units.
+    pub fn get_contract_fvnd_balance(
+        env: Env,
+        vault_id: BytesN<32>,
+    ) -> Result<i128, ContractError> {
+        let key = DataKey::Vault(vault_id);
+        let record: VaultRecord = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(ContractError::VaultNotFound)?;
+        let token_client = token::Client::new(&env, &record.fvnd_asset_sac);
+        Ok(token_client.balance(&env.current_contract_address()))
     }
 
     /// Pure on-chain helper to verify exact 2/3 integer quorum formula.
@@ -318,4 +500,3 @@ impl FamilyVaultContract {
 
 #[cfg(test)]
 mod test;
-

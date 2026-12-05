@@ -1,12 +1,13 @@
 # SCREEN INVENTORY — FAMILYVAULT
 
-> Tổng hợp toàn bộ **30 màn hình / trạng thái màn hình** của ứng dụng Mobile (16 màn hình từ Figma + 14 màn hình bổ sung để khép kín nghiệp vụ và kiến trúc điều hướng).
+> Tổng hợp **toàn bộ màn hình Mobile & Web Admin** cho sản phẩm hoàn chỉnh (**35 màn hình**: 16 từ Figma gốc + 14 màn hình Mobile mở rộng/thay thế OTP + 5 màn hình Marketplace & Web Admin).  
+> **Cập nhật quan trọng:** Loại bỏ hoàn toàn màn hình OTP SMS (`SCR-18` cũ); chuyển `SCR-17` thành Khôi phục tài khoản bằng Recovery Code và `SCR-18` thành Quản lý Bảo mật, Phiên đăng nhập & Recovery Codes.
 
 ---
 
 ## 1. Bản đồ điều hướng tổng thể (Navigation Map)
 
-- **Auth Flow (`/auth/*`):** `SCR-01` Đăng nhập -> `SCR-02` Đăng ký / `SCR-17` Quên mật khẩu / `SCR-18` Xác thực OTP / `SCR-19` Tham gia nhà bằng mã mời hoặc QR.
+- **Auth & Security Flow (`/auth/*`, `/security/*`):** `SCR-01` Đăng nhập (Email + Password) -> `SCR-02` Đăng ký / `SCR-17` Khôi phục bằng Recovery Code / `SCR-18` Quản lý Bảo mật, Phiên & Recovery Codes / `SCR-19` Tham gia nhà bằng mã mời hoặc QR.
 - **Onboarding Vault Flow (`/onboarding/*`):** `SCR-03` Tạo quỹ Bước 1 -> `SCR-04` Mời người thân Bước 2 -> Main Tabs.
 - **Main Shell (4 Tabs cố định — [Xem OD-01]):**
   - Tab 1 (`/home`): `SCR-05` Trang chủ -> `SCR-06` Chi tiết quỹ thành phần, `SCR-07..10` Đóng góp (4 bước), `SCR-11..12,27` Gửi yêu cầu chi & kết quả, `SCR-22` Thông báo, `SCR-25` Hồ sơ.
@@ -36,8 +37,8 @@
 | **SCR-14** | Chi tiết giao dịch (Sheet) | Figma (`Chi tiết giao dịch.png`) | Mọi thành viên quỹ | Data, Technical Accordion Expanded, Receipt Preview | MVP | `FR-HIST-02` |
 | **SCR-15** | Thành viên & Phân quyền | Figma (`Thành viên — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Data, Edit Permissions Modal, Error | MVP | `FR-VAULT-05` |
 | **SCR-16** | Quy tắc của nhà | Figma (`Quy tắc của nhà — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Data, Pending Proposal Vote, Edit Mode, Error | MVP | `FR-RULE-01..03` |
-| **SCR-17** | Quên mật khẩu | **Bổ sung** (từ link `SCR-01`) | Công khai | Default, Loading, Success, Error | MVP | `FR-AUTH-03` |
-| **SCR-18** | Xác thực OTP | **Bổ sung** (từ nút OTP `SCR-01`) | Công khai / Đã login | Default, Countdown Resend, Invalid OTP, Locked | MVP | `FR-AUTH-03` |
+| **SCR-17** | Khôi phục tài khoản bằng Recovery Code | **Cập nhật** (thay thế Quên mật khẩu OTP) | Công khai | Email + Recovery Code + Mật khẩu mới, Chống brute-force, Error | Phase 2 | `FR-AUTH-03`, `FR-SEC-AUTH-03` |
+| **SCR-18** | Bảo mật, Phiên đăng nhập & Recovery Codes | **Thay thế SCR-18 OTP** | Đã đăng nhập | Xem/Thu hồi phiên, Đổi mật khẩu, Re-auth & Tạo mới Recovery Codes (hiển thị 1 lần) | Phase 2 | `FR-SEC-AUTH-02..05` |
 | **SCR-19** | Tham gia nhà (Mã mời / Quét QR) | **Bổ sung** (từ link `SCR-01`) | Đã đăng nhập / Đang đăng ký | Input Code, Camera QR Scanner, Preview Vault, Error | MVP | `FR-VAULT-02` |
 | **SCR-20** | Hàng đợi Phê duyệt (Tab Duyệt) | **Bổ sung** (bắt buộc từ banner & tab `SCR-05`) | Mọi thành viên (`CAN_APPROVE` hành động, khác chỉ xem) | Loading, Empty ("Không có yêu cầu nào"), Data, Error | MVP | `FR-SPEND-03` |
 | **SCR-21** | Chi tiết yêu cầu phê duyệt | **Bổ sung** (bắt buộc) | `CAN_APPROVE` (xem & duyệt) / Khác (chỉ xem) | Loading, Data, Confirm Approve/Reject Modal, Already Voted, Expired | MVP | `FR-SPEND-03` |
@@ -49,5 +50,10 @@
 | **SCR-27** | Kết quả Chi tiêu ngay / Chi khẩn cấp | **Bổ sung** (bắt buộc khi không cần chờ duyệt) | Người đề xuất | Success Instant / Emergency Alert Sent, Accordion kỹ thuật | MVP | `FR-SPEND-02`, `FR-SPEND-05` |
 | **SCR-28** | Rời quỹ & Bàn giao Người đóng góp chính | **Bổ sung** (từ cảnh báo `SCR-15`) | Thành viên muốn rời quỹ | Pre-check Pending Items, Select Successor, Confirm | MVP | `FR-VAULT-06` |
 | **SCR-29** | Nhật ký Kiểm toán (Audit Log) | **Bổ sung** (từ `SCR-30`) | Thành viên quỹ | Loading, Filterable Timeline, Error | MVP | `FR-SEC-01` |
-| **SCR-30** | Trung tâm Gia đình (Tab Gia đình) | **Bổ sung** (bắt buộc cho Tab 4 `SCR-05`) | Mọi thành viên quỹ | Menu hub dẫn tới `SCR-15,16,23,24,26,28,29` | MVP | `FR-VAULT-04`, `FR-VAULT-05` |
+| **SCR-30** | Trung tâm Gia đình (Tab Gia đình) | **Bổ sung** (bắt buộc cho Tab 4 `SCR-05`) | Mọi thành viên quỹ | Menu hub dẫn tới `SCR-15,16,18,23,24,26,28,29,31` | Phase 2 | `FR-VAULT-04`, `FR-VAULT-05` |
+| **SCR-31** | Danh mục Chăm sóc Sức khỏe (Marketplace) | **Mở rộng Full Product** | Thành viên quỹ | Loading, Search/Filter, Empty, Product Cards | Phase 6 | `FR-MKT-01` |
+| **SCR-32** | Giỏ hàng & Gửi yêu cầu mua sắm | **Mở rộng Full Product** | `CAN_REQUEST_SPEND` | Item list, Balance check, Submit PurchaseRequest | Phase 6 | `FR-MKT-02`, `FR-MKT-03` |
+| **SCR-33** | Quản lý Đơn hàng Chăm sóc Sức khỏe | **Mở rộng Full Product** | Thành viên quỹ | Order status timeline (`PAID_TESTNET` -> `DELIVERED`) | Phase 6 | `FR-MKT-04` |
+| **SCR-34** | Xuất Báo cáo PDF / Excel | **Mở rộng Full Product** | Thành viên quỹ | Format picker, Generating, Share/Download | Phase 5 | `FR-RPT-02` |
+| **SCR-35** | Web Admin Portal (Next.js) | **Mở rộng Full Product** | System Admin | Dashboard giám sát, Catalog Y tế, Audit Log & Reconciliation (Read-only tài chính) | Phase 7 | `FR-ADM-01`, `FR-ADM-02` |
 

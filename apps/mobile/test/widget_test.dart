@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:family_vault/core/theme/fv_theme.dart';
 import 'package:family_vault/core/widgets/fv_money_text.dart';
+import 'package:family_vault/core/widgets/fv_sub_fund_card.dart';
+import 'package:family_vault/features/auth/presentation/account_recovery_screen.dart';
 import 'package:family_vault/features/auth/presentation/login_screen.dart';
 import 'package:family_vault/features/auth/presentation/register_screen.dart';
 import 'package:family_vault/l10n/app_localizations.dart';
@@ -36,14 +38,15 @@ void main() {
   );
 
   testWidgets(
-    'LoginScreen renders Vietnamese copy and validates empty inputs',
+    'LoginScreen uses Email + Password (NO Phone OTP button) and validates',
     (tester) async {
       await tester.pumpWidget(_wrapScreen(const LoginScreen()));
       await tester.pumpAndSettle();
 
       expect(find.text('FamilyVault'), findsOneWidget);
-      expect(find.text('Chào mừng trở lại'), findsOneWidget);
+      expect(find.text('Email'), findsOneWidget);
       expect(find.text('Đăng nhập'), findsOneWidget);
+      expect(find.textContaining('OTP'), findsNothing);
 
       await tester.tap(find.text('Đăng nhập'));
       await tester.pumpAndSettle();
@@ -53,20 +56,55 @@ void main() {
   );
 
   testWidgets(
-    'RegisterScreen renders location options and custodial wallet notice',
+    'RegisterScreen requires Email, keeps Phone optional, and renders custodial note',
     (tester) async {
       await tester.pumpWidget(_wrapScreen(const RegisterScreen()));
       await tester.pumpAndSettle();
 
       expect(find.text('Tạo tài khoản'), findsOneWidget);
-      expect(find.text('Việt Nam'), findsOneWidget);
-      expect(find.text('Nước ngoài'), findsOneWidget);
+      expect(find.text('Email'), findsOneWidget);
+      expect(
+        find.text('Số điện thoại liên hệ (không bắt buộc)'),
+        findsOneWidget,
+      );
       expect(
         find.text(
-          'Hệ thống tự tạo ví an toàn cho bạn. Bạn không cần làm gì thêm.',
+          'Hệ thống tự tạo ví lưu ký thử nghiệm trên Stellar Testnet cho bạn. Bạn không cần tự giữ khóa.',
         ),
         findsOneWidget,
       );
     },
   );
+
+  testWidgets('AccountRecoveryScreen renders Email + Recovery Code fields', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrapScreen(const AccountRecoveryScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Khôi phục tài khoản'), findsOneWidget);
+    expect(find.text('Mã khôi phục một lần'), findsOneWidget);
+    expect(find.text('Đặt lại mật khẩu'), findsOneWidget);
+  });
+
+  testWidgets('FvSubFundCard renders balance and obscured mode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapScreen(
+        const Scaffold(
+          body: FvSubFundCard(
+            category: 'HEALTHCARE',
+            name: 'Chăm sóc sức khỏe',
+            balanceVnd: 11500000,
+            shareOfTotalPct: 30,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chăm sóc sức khỏe'), findsOneWidget);
+    expect(find.text('11.500.000 đ'), findsOneWidget);
+  });
 }

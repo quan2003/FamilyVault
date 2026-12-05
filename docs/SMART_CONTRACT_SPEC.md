@@ -100,7 +100,7 @@ pub struct SpendProposal {
 | **SC-01** | `initialize_vault(vault_id, admin, members, rules, active_funds)` | `admin.require_auth()` | Kiểm tra chưa tồn tại `vault_id`; đảm bảo có `>= 1` `is_primary_contributor`; khởi tạo 5 `SubFundState` với `balance = 0`; lưu `VaultRules`. | `VaultInitialized` |
 | **SC-02** | `update_members(vault_id, caller, updated_members)` | `caller.require_auth()` (+ đồng thuận theo rule) | Đảm bảo luôn còn tối thiểu 1 `is_primary_contributor` đang active (chặn rút bỏ trống quỹ). Cập nhật quyền thành viên. | `MembersUpdated` |
 | **SC-03** | `update_rules(vault_id, proposal_id, new_rules, approvers)` | Xác thực chữ ký đồng thuận | Kiểm tra `new_rules` không âm (`>= 0`); cập nhật `VaultRules` mới; đánh dấu `proposal_id` đã áp dụng. | `RulesUpdated` |
-| **SC-04** | `record_contribution(vault_id, contributor, total_amount, allocations)` | `contributor.require_auth()` | Kiểm tra `contributor` có `can_contribute == true`; `total_amount > 0`; tổng phần chia trong `allocations` đúng bằng `total_amount` và chỉ chia vào quỹ `active == true`; cộng `balance`. | `ContributionRecorded` |
+| **SC-04** | `record_contribution(vault_id, contributor, funding_source, contribution_id, total_vnd, allocations)` | `contributor.require_auth()` & `funding_source.require_auth()` | Kiểm tra chưa ghi `contribution_id` (chống trùng lặp); kiểm tra `contributor.can_contribute`; `total_vnd > 0`; tổng `allocations == total_vnd`; chỉ chia vào quỹ `active == true`; **gọi `token::Client(fvnd_asset_sac).transfer(&funding_source, &contract_address, &base_units)` chuyển `FVND` thật vào contract**; cộng `balance` từng sub-fund và `total_balance`. | `ContributionRecorded` (`#[contractevent]`) |
 | **SC-05** | `create_spend_proposal(vault_id, proposal_id, requester, category, amount, purpose_hash, is_emergency, current_month)` | `requester.require_auth()` | Kiểm tra `can_request_spend`; `amount > 0`; `available = balance - locked_pending >= amount`. Reset `spent_this_month` nếu sang `current_month` mới. Phân tầng: nếu `<= per_tx_limit` & trong `monthly_limit` -> có thể gọi giải ngân ngay; nếu lớn hơn -> tính `required_approvals` (`1` contributor hoặc `ceil(2/3)`), tăng `locked_pending += amount`, lưu `Pending`, `expires_at = now + approval_ttl_secs`. | `SpendProposed` |
 | **SC-06** | `approve_spend(vault_id, proposal_id, approver)` | `approver.require_auth()` | Kiểm tra `status == Pending` và `now <= expires_at` (nếu quá hạn -> chuyển `Expired`, hoàn `locked_pending` và trả lỗi `ProposalExpired`). Kiểm tra `approver.can_approve == true`. **Kiểm tra `approver != proposal.requester` (Cấm tự duyệt)**. Kiểm tra chưa vote trước đó. Thêm `approver` vào danh sách, cập nhật `has_contributor_approval`. Nếu đủ ngưỡng -> chuyển `Approved`. | `SpendVoted` |
 | **SC-07** | `reject_spend(vault_id, proposal_id, rejector)` | `rejector.require_auth()` | Kiểm tra `status == Pending`, `rejector != requester`, `can_approve == true`, chưa vote. Nếu số thành viên còn lại không thể đạt ngưỡng -> chuyển `Rejected`, hoàn `locked_pending -= amount`. | `SpendRejected` |
@@ -140,9 +140,10 @@ pub enum ContractError {
 
 ---
 
-> **Phân đoạn triển khai:**
-> - **Phase 1 (Nền tảng):** Khởi tạo crate, `initialize_vault`, `update_members`, `get_vault_state`, authorization guard, chặn re-initialize, hàm tính `ceil(2 * eligible / 3)`, hàm quy đổi `FVND` ↔ `base_units` (`7 decimals`), hàm validate `amount > 0` và unit tests độc lập (`cargo test`).
-> - **Phase 2 & 3:** Triển khai đầy đủ engine đóng góp, phân bổ 100%, chi tiêu 4 tầng, snapshot người duyệt và đối soát Stellar Asset Contract.
+> **Phân đoạn triển khai & Quản lý phiên bản:**
+> - **v1.0.0 (Phase 1):** Khởi tạo crate, `initialize_vault`, `update_members`, `get_vault_state`, authorization guard, chặn re-initialize, `calc_quorum`, `convert_vnd_to_base_units`.
+> - **v2.0.0 (Phase 2 — Nâng cấp có kiểm soát):** Bổ sung `record_contribution` có chuyển `FVND` SAC thực tế vào `env.current_contract_address()`, chống `DuplicateContribution`, trường `total_balance`, chuyển toàn bộ sự kiện sang `#[contractevent]` (loại bỏ warning deprecated `Events::publish`), cập nhật `FAMILY_VAULT_CONTRACT_ID` mới trong `.env`.
+> - **v3.0.0 (Phase 3–4):** Bổ sung đầy đủ engine chi tiêu 4 tầng, đồng thuận `2/3`, snapshot người duyệt, chi khẩn cấp, điều chuyển quỹ, đổi quy tắc và thanh toán đơn hàng Marketplace.
 
 ## 4. Ràng buộc an toàn số học & Bảo mật Contract
 

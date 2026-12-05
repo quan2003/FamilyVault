@@ -93,9 +93,12 @@ enum SettlementMode {
 }
 
 enum ContributionStatus {
-  PENDING_ONCHAIN
+  CREATED
+  SUBMITTING
+  PENDING_CONFIRMATION
   CONFIRMED
   FAILED
+  RECONCILIATION_REQUIRED
 }
 
 enum SpendType {
@@ -156,30 +159,35 @@ enum StellarNetwork {
 }
 
 enum BlockchainSyncStatus {
-  PENDING_ONCHAIN
+  CREATED
+  SUBMITTING
+  PENDING_CONFIRMATION
   CONFIRMED
   FAILED
-  NEEDS_RECONCILIATION
+  RECONCILIATION_REQUIRED
 }
 
 // ============================================================================
-// 19 TABLES (Aligned with docs/DATABASE_ERD.md & OD-01..OD-12)
+// 20 TABLES (Phase 2: Added recovery_codes, removed Phone OTP dependency)
 // ============================================================================
 
 // 1. users
 model User {
-  id             String         @id @default(uuid()) @db.Uuid
-  fullName       String         @map("full_name") @db.VarChar(120)
-  phoneNumber    String?        @unique @map("phone_number") @db.VarChar(20)
-  email          String?        @unique @map("email") @db.VarChar(255)
-  passwordHash   String         @map("password_hash") @db.VarChar(255)
-  locationRegion LocationRegion @map("location_region")
-  elderLargeFont Boolean        @default(false) @map("elder_large_font")
-  status         UserStatus     @default(ACTIVE)
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                     String         @id @default(uuid()) @db.Uuid
+  fullName               String         @map("full_name") @db.VarChar(120)
+  email                  String         @unique @map("email") @db.VarChar(255)
+  phoneNumber            String?        @unique @map("phone_number") @db.VarChar(20)
+  passwordHash           String         @map("password_hash") @db.VarChar(255)
+  locationRegion         LocationRegion @map("location_region")
+  elderLargeFont         Boolean        @default(false) @map("elder_large_font")
+  recoveryFailedAttempts Int            @default(0) @map("recovery_failed_attempts")
+  recoveryLockedUntil    DateTime?      @map("recovery_locked_until") @db.Timestamptz(6)
+  status                 UserStatus     @default(ACTIVE)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   refreshTokens        RefreshToken[]
+  recoveryCodes        RecoveryCode[]
   createdVaults        FamilyVault[]        @relation("VaultCreator")
   vaultMemberships     VaultMember[]
   sentInvitations      VaultInvitation[]    @relation("InvitedBy")
@@ -201,6 +209,8 @@ model RefreshToken {
   userId     String    @map("user_id") @db.Uuid
   tokenHash  String    @unique @map("token_hash") @db.VarChar(255)
   deviceInfo String?   @map("device_info") @db.VarChar(255)
+  ipAddress  String?   @map("ip_address") @db.VarChar(45)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(6)
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -209,6 +219,22 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+// 2b. recovery_codes (Single-use CSPRNG recovery codes, salted SHA-256 hash)
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash") @db.VarChar(255)
+  batchId   String    @map("batch_id") @db.Uuid
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt, revokedAt])
+  @@map("recovery_codes")
 }
 
 // 3. custodial_keys (AES-256-GCM encrypted secrets, master key kept in env/KMS outside DB)
@@ -235,9 +261,11 @@ model CustodialKey {
 model FamilyVault {
   id                    String      @id @default(uuid()) @db.Uuid
   name                  String      @db.VarChar(100)
+  description           String?     @db.VarChar(255)
   createdByUserId       String      @map("created_by_user_id") @db.Uuid
   stellarVaultPublicKey String      @unique @map("stellar_vault_public_key") @db.VarChar(56)
   sorobanContractId     String      @map("soroban_contract_id") @db.VarChar(64)
+  contractVersion       String      @default("2.0.0") @map("contract_version") @db.VarChar(20)
   status                VaultStatus @default(ACTIVE)
   createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -418,6 +446,7 @@ model Contribution {
   settlementMode           SettlementMode     @map("settlement_mode")
   idempotencyKey           String             @unique @map("idempotency_key") @db.Uuid
   status                   ContributionStatus
+  stellarTxHash            String?            @map("stellar_tx_hash") @db.VarChar(64)
   createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
   vault       FamilyVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
