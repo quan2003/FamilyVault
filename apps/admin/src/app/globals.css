@@ -2,9 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background-color: #FAF6F0;
-  color: #25201C;
-  font-feature-settings: "tnum" on, "lnum" on;
+:root {
+  color-scheme: light;
 }
 
+body {
+  background-color: #faf6f0;
+  color: #25201c;
+  font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f3ede4;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d5cabd;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b9ac9d;
+}
