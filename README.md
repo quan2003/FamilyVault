@@ -2,7 +2,7 @@
 
 **FamilyVault** là nền tảng di động quản lý quỹ tài chính gia đình xuyên biên giới (kết nối người lao động Việt Nam ở nước ngoài với cha mẹ và người thân tại Việt Nam), tích hợp **Stellar Testnet** và hợp đồng thông minh **Soroban** nhằm bảo đảm tính minh bạch, phân bổ ngân sách theo mục tiêu và cơ chế đồng phê duyệt chi tiêu.
 
-> **Trạng thái hiện tại:** Hoàn thành **Phase 3 — Financial Management & Approval Engine** (`FamilyVaultContract v3.0.0` với `33` hàm trên Stellar Testnet, Engine phê duyệt chi tiêu 4 tầng, khóa số dư chống double spending, chi tiêu khẩn cấp, điều chuyển giữa 5 quỹ, đề xuất đồng thuận 100% quy tắc & phân quyền, lịch sử giao dịch đa chiều, upload hóa đơn cách ly theo vault, re-authentication bằng Email+Password, đối soát 3 chiều DB–Soroban–SAC, và kiểm chứng trực tiếp trên Android Emulator API 35).
+> **Trạng thái hiện tại:** Hoàn thành **Phase 4 — Complete Stellar & Soroban Integration & 30 Mobile Screens** (Native Stellar Account Multisig `2/3` trên Horizon Testnet, `ReconciliationWorkerService` tự động đối soát `CONTRIBUTION`/`SPEND_EXECUTION`/`FUND_TRANSFER`/`RULE_EXECUTION` & giải phóng khóa quá hạn 24h, hoàn thiện `SCR-15` modal đổi quyền 100%, `SCR-24` Báo cáo tài chính, `SCR-26` Multisig + Worker, `SCR-28` Rời quỹ & Bàn giao, `SCR-29` Nhật ký kiểm toán).
 
 ---
 
@@ -24,6 +24,7 @@ FamilyVault/
 │   ├── stellar-testnet-smoke.mjs # Smoke test độc lập trên Stellar Testnet
 │   └── run-all-checks.ps1
 ├── tests/
+│   ├── phase4-e2e.mjs          # Bộ kiểm thử E2E Phase 4 (Multisig 2/3, Crash Recovery, Expiry, Reports, Audit, Leave)
 │   ├── phase3-e2e.mjs          # Bộ kiểm thử E2E Phase 3 (13 kịch bản HTTP + PostgreSQL + Soroban v3 + FVND SAC)
 │   ├── phase2-e2e.mjs          # Bộ kiểm thử E2E Phase 2 (13 kịch bản hồi quy vault v2)
 │   └── phase1-backend-smoke.mjs # Bộ kiểm thử Phase 1 (legacy)
@@ -80,8 +81,9 @@ npm run lint
 npm test
 npm run build
 
-# Chạy E2E Phase 3 & hồi quy Phase 2 (HTTP + PostgreSQL + Stellar Testnet thực):
+# Chạy E2E Phase 4 & hồi quy Phase 2–3 (HTTP + PostgreSQL + Stellar Testnet thực):
 cd ..\..
+node tests\phase4-e2e.mjs
 node tests\phase3-e2e.mjs
 node tests\phase2-e2e.mjs
 
@@ -137,4 +139,5 @@ flutter run --dart-define=API_BASE_URL=http://<LAN_IP_CUA_MAY_TINH>:3000/api/v1
 - Thiết kế kỹ thuật (đã đồng bộ bỏ OTP SMS & bổ sung Recovery Code): `SRS.md`, `SECURITY_DESIGN.md`, `SCREEN_INVENTORY.md`, `API_SPECIFICATION.md`, `DATABASE_ERD.md`, `BLOCKCHAIN_DESIGN.md`, `SMART_CONTRACT_SPEC.md`, `REQUIREMENTS_TRACEABILITY_MATRIX.md`.
 - Báo cáo Phase 1: [`PHASE1_IMPLEMENTATION_REPORT.md`](./docs/PHASE1_IMPLEMENTATION_REPORT.md), [`PHASE1_TEST_RESULTS.md`](./docs/PHASE1_TEST_RESULTS.md).
 - Báo cáo Phase 2: [`PHASE2_IMPLEMENTATION_REPORT.md`](./docs/PHASE2_IMPLEMENTATION_REPORT.md), [`PHASE2_TEST_RESULTS.md`](./docs/PHASE2_TEST_RESULTS.md).
-- Báo cáo Phase 3: [`PHASE3_IMPLEMENTATION_REPORT.md`](./docs/PHASE3_IMPLEMENTATION_REPORT.md), [`PHASE3_TEST_RESULTS.md`](./docs/PHASE3_TEST_RESULTS.md), [`PRE_PHASE3_AUDIT.md`](./docs/PRE_PHASE3_AUDIT.md), [`STELLAR_DEPLOYMENT_REGISTRY.md`](./docs/STELLAR_DEPLOYMENT_REGISTRY.md), [`KNOWN_ISSUES.md`](./docs/KNOWN_ISSUES.md).
+- Báo cáo Phase 3: [`PHASE3_IMPLEMENTATION_REPORT.md`](./docs/PHASE3_IMPLEMENTATION_REPORT.md), [`PHASE3_TEST_RESULTS.md`](./docs/PHASE3_TEST_RESULTS.md), [`PRE_PHASE3_AUDIT.md`](./docs/PRE_PHASE3_AUDIT.md), [`STELLAR_DEPLOYMENT_REGISTRY.md`](./docs/STELLAR_DEPLOYMENT_REGISTRY.md).
+- Báo cáo Phase 4: [`PHASE4_IMPLEMENTATION_REPORT.md`](./docs/PHASE4_IMPLEMENTATION_REPORT.md), [`PHASE4_TEST_RESULTS.md`](./docs/PHASE4_TEST_RESULTS.md), [`KNOWN_ISSUES.md`](./docs/KNOWN_ISSUES.md).

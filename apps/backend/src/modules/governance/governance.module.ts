@@ -18,6 +18,7 @@ import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags 
 import { ProposalStatus, ProposalType, SubFundCategory, VoteDecision } from '@prisma/client';
 import { IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import * as crypto from 'crypto';
+import { applyRuleProposalInTx } from '../../common/finance/rule-applier';
 import { VaultMemberGuard } from '../../common/guards/vault-member.guard';
 import { AuditService } from '../audit/audit.service';
 import { AuthModule } from '../auth/auth.module';
@@ -26,6 +27,7 @@ import { CurrentUser, JwtUserPayload } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BlockchainModule } from '../blockchain/blockchain.module';
 import { BlockchainService } from '../blockchain/blockchain.service';
+import { ReconciliationService } from '../blockchain/reconciliation.service';
 import { NotificationsModule, NotificationsService } from '../notifications/notifications.module';
 import { PrismaService } from '../prisma/prisma.module';
 
@@ -71,17 +73,37 @@ export class VoteRuleProposalDto {
   reauthToken?: string;
 }
 
+export class LeaveVaultDto {
+  @ApiPropertyOptional({ description: 'Required when primary contributor hands over role before leaving' })
+  @IsOptional()
+  @IsString()
+  successorUserId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  reason?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  reauthToken?: string;
+}
+
 @Injectable()
 export class GovernanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly blockchainService: BlockchainService,
+    private readonly reconciliationService: ReconciliationService,
     private readonly notificationsService: NotificationsService,
     private readonly auditService: AuditService,
     private readonly authService: AuthService,
   ) {}
 
   async getVaultRulesOverview(vaultId: string) {
+    await this.reconciliationService.settleExpiredProposalsForVault(vaultId);
     const [vault, rules, subFunds, members, proposals, historyLogs] = await Promise.all([
       this.prisma.familyVault.findUnique({ where: { id: vaultId } }),
       this.prisma.vaultRule.findUnique({ where: { vaultId } }),
@@ -321,6 +343,7 @@ export class GovernanceService {
     dto: VoteRuleProposalDto,
     reauthHeader?: string,
   ) {
+    await this.reconciliationService.settleExpiredProposalsForVault(vaultId);
     if (decision === VoteDecision.APPROVE) {
       await this.authService.verifyReauthToken(userId, dto.reauthToken || reauthHeader);
     }
@@ -359,6 +382,13 @@ export class GovernanceService {
     }
     if (prop.votes.some((v) => v.voterUserId === userId)) {
       throw new ConflictException({ code: 'DUPLICATE_VOTE', message: 'Bạn đã bỏ phiếu cho đề xuất này.' });
+    }
+    const eligibleSnapshot = (prop.eligibleApproverIdsSnapshot as string[]) ?? [];
+    if (!eligibleSnapshot.includes(userId)) {
+      throw new ForbiddenException({
+        code: 'NOT_IN_ELIGIBLE_SNAPSHOT',
+        message: 'Bạn không nằm trong danh sách người duyệt hợp lệ tại thời điểm đề xuất.',
+      });
     }
 
     const chainVote = await this.blockchainService.voteRuleUpdateOnChain({
@@ -408,22 +438,261 @@ export class GovernanceService {
     });
 
     if (updatedStatus === 'APPROVED') {
+      const netCfg = this.blockchainService.getPublicNetworkConfig();
+      const execBc = await this.prisma.blockchainRecord.create({
+        data: {
+          vaultId,
+          referenceType: 'RULE_EXECUTION',
+          referenceId: proposalId,
+          network: 'STELLAR_TESTNET',
+          assetCode: netCfg.assetCode,
+          assetIssuer: netCfg.issuerPublicKey,
+          sorobanContractId: prop.vault.sorobanContractId,
+          operationName: 'execute_rule_update',
+          isSimulatedFiatLeg: false,
+          syncStatus: 'SUBMITTING',
+        },
+      });
+      await this.prisma.ruleChangeProposal.update({
+        where: { id: proposalId },
+        data: { executionStatus: 'SUBMITTING' },
+      });
+
       const chainExec = await this.blockchainService.executeRuleUpdateOnChain({
         contractId: prop.vault.sorobanContractId,
         vaultId,
         proposalId,
       });
+
       if (chainExec.status === 'CONFIRMED') {
+        await this.prisma.blockchainRecord.update({
+          where: { id: execBc.id },
+          data: {
+            txHash: chainExec.txHash,
+            ledgerSequence: chainExec.ledgerSequence,
+            syncStatus: 'CONFIRMED',
+            confirmedAt: new Date(),
+          },
+        });
         await this.applyRuleProposalToDb(
           vaultId,
           proposalId,
           userId,
           chainExec.txHash,
         );
+      } else if (chainExec.status === 'FAILED') {
+        await this.prisma.$transaction([
+          this.prisma.blockchainRecord.update({
+            where: { id: execBc.id },
+            data: {
+              txHash: chainExec.txHash || null,
+              syncStatus: 'FAILED',
+              lastError: chainExec.errorMessage ?? 'Soroban execute_rule_update failed',
+            },
+          }),
+          this.prisma.ruleChangeProposal.update({
+            where: { id: proposalId },
+            data: { executionStatus: 'FAILED' },
+          }),
+        ]);
+      } else {
+        await this.prisma.$transaction([
+          this.prisma.blockchainRecord.update({
+            where: { id: execBc.id },
+            data: {
+              txHash: chainExec.txHash || null,
+              syncStatus: 'PENDING_CONFIRMATION',
+              lastError: chainExec.errorMessage ?? 'Awaiting Testnet confirmation',
+            },
+          }),
+          this.prisma.ruleChangeProposal.update({
+            where: { id: proposalId },
+            data: {
+              executionStatus: 'PENDING_CONFIRMATION',
+              stellarTxHash: chainExec.txHash || null,
+            },
+          }),
+        ]);
       }
     }
 
     return this.getVaultRulesOverview(vaultId);
+  }
+
+  async cancelRuleProposal(userId: string, vaultId: string, proposalId: string) {
+    const [prop, callerKey] = await Promise.all([
+      this.prisma.ruleChangeProposal.findUnique({ where: { id: proposalId }, include: { vault: true } }),
+      this.prisma.custodialKey.findUnique({
+        where: { ownerType_ownerId: { ownerType: 'USER', ownerId: userId } },
+      }),
+    ]);
+    if (!prop || prop.vaultId !== vaultId) {
+      throw new NotFoundException({ code: 'PROPOSAL_NOT_FOUND', message: 'Không tìm thấy đề xuất.' });
+    }
+    if (prop.proposerUserId !== userId) {
+      throw new ForbiddenException({ code: 'CANCEL_FORBIDDEN', message: 'Chỉ người đề xuất mới có thể hủy.' });
+    }
+    if (prop.status !== 'PENDING') {
+      throw new BadRequestException({ code: 'PROPOSAL_NOT_PENDING', message: 'Chỉ hủy được đề xuất đang chờ.' });
+    }
+    if (callerKey && prop.vault.backingType === 'ONCHAIN_FVND_BACKED') {
+      await this.blockchainService.cancelRuleUpdateOnChain({
+        contractId: prop.vault.sorobanContractId,
+        vaultId,
+        proposalId,
+        callerUserId: userId,
+        callerPublicKey: callerKey.stellarPublicKey,
+      });
+    }
+    await this.prisma.ruleChangeProposal.update({
+      where: { id: proposalId },
+      data: { status: 'CANCELLED', executionStatus: 'NOT_STARTED', resolvedAt: new Date() },
+    });
+    return this.getVaultRulesOverview(vaultId);
+  }
+
+  /** Pre-checks member eligibility to leave vault or handover Primary Contributor role (SCR-28). */
+  async getLeaveReadiness(userId: string, vaultId: string) {
+    await this.reconciliationService.settleExpiredProposalsForVault(vaultId);
+    const [member, allMembers, pendingSpends, pendingTransfers, pendingRules] = await Promise.all([
+      this.prisma.vaultMember.findUnique({
+        where: { vaultId_userId: { vaultId, userId } },
+        include: { user: { select: { id: true, fullName: true } } },
+      }),
+      this.prisma.vaultMember.findMany({
+        where: { vaultId, status: 'ACTIVE' },
+        include: { user: { select: { id: true, fullName: true, email: true } } },
+        orderBy: { joinedAt: 'asc' },
+      }),
+      this.prisma.spendRequest.count({
+        where: { vaultId, requesterUserId: userId, status: 'PENDING_APPROVAL' },
+      }),
+      this.prisma.fundTransfer.count({
+        where: { vaultId, requesterUserId: userId, status: 'PENDING_APPROVAL' },
+      }),
+      this.prisma.ruleChangeProposal.count({
+        where: { vaultId, proposerUserId: userId, status: 'PENDING' },
+      }),
+    ]);
+
+    if (!member || member.status !== 'ACTIVE') {
+      throw new ForbiddenException({ code: 'NOT_VAULT_MEMBER', message: 'Bạn không phải thành viên đang hoạt động.' });
+    }
+
+    const otherPrimaryCount = allMembers.filter(
+      (m) => m.userId !== userId && m.isPrimaryContributor,
+    ).length;
+    const otherApproversCount = allMembers.filter(
+      (m) => m.userId !== userId && m.canApprove,
+    ).length;
+
+    const blockingReasons: string[] = [];
+    if (pendingSpends > 0) {
+      blockingReasons.push(`Bạn còn ${pendingSpends} yêu cầu chi tiêu đang chờ duyệt.`);
+    }
+    if (pendingTransfers > 0) {
+      blockingReasons.push(`Bạn còn ${pendingTransfers} đề xuất điều chuyển đang chờ duyệt.`);
+    }
+    if (pendingRules > 0) {
+      blockingReasons.push(`Bạn còn ${pendingRules} đề xuất quy tắc đang chờ biểu quyết.`);
+    }
+    if (member.isPrimaryContributor && otherPrimaryCount === 0 && allMembers.length <= 1) {
+      blockingReasons.push('Bạn là thành viên duy nhất của quỹ gia đình hiện tại.');
+    } else if (otherApproversCount === 0 && allMembers.length > 1) {
+      blockingReasons.push('Không có thành viên có quyền phê duyệt khác để xác nhận rời quỹ.');
+    }
+
+    return {
+      vaultId,
+      member: {
+        userId: member.userId,
+        fullName: member.user.fullName,
+        displayRole: member.displayRole,
+        isPrimaryContributor: member.isPrimaryContributor,
+      },
+      activeMembersCount: allMembers.length,
+      otherPrimaryCount,
+      otherApproversCount,
+      mustHandoverPrimary: member.isPrimaryContributor && otherPrimaryCount === 0,
+      pendingSpendCount: pendingSpends,
+      pendingTransferCount: pendingTransfers,
+      pendingRuleProposalCount: pendingRules,
+      canSubmitLeave:
+        pendingSpends === 0 &&
+        pendingTransfers === 0 &&
+        pendingRules === 0 &&
+        otherApproversCount > 0,
+      blockingReasons,
+      eligibleSuccessors: allMembers
+        .filter((m) => m.userId !== userId)
+        .map((m) => ({
+          userId: m.userId,
+          fullName: m.user.fullName,
+          email: m.user.email,
+          displayRole: m.displayRole,
+          canApprove: m.canApprove,
+          canContribute: m.canContribute,
+        })),
+    };
+  }
+
+  /** Initiates Primary Contributor handover or Confirm Leave proposal via 100% consensus (SCR-28). */
+  async initiateLeaveOrHandover(
+    userId: string,
+    vaultId: string,
+    dto: LeaveVaultDto,
+    reauthHeader?: string,
+  ) {
+    const readiness = await this.getLeaveReadiness(userId, vaultId);
+    if (
+      readiness.pendingSpendCount > 0 ||
+      readiness.pendingTransferCount > 0 ||
+      readiness.pendingRuleProposalCount > 0
+    ) {
+      throw new BadRequestException({
+        code: 'PENDING_REQUESTS_MUST_BE_SETTLED',
+        message: readiness.blockingReasons.join(' '),
+      });
+    }
+
+    if (readiness.mustHandoverPrimary) {
+      if (!dto.successorUserId) {
+        throw new BadRequestException({
+          code: 'PRIMARY_CONTRIBUTOR_HANDOVER_REQUIRED',
+          message: 'Bạn là Người đóng góp chính — vui lòng chọn thành viên kế nhiệm để bàn giao trước khi rời quỹ.',
+        });
+      }
+      const successor = readiness.eligibleSuccessors.find((s) => s.userId === dto.successorUserId);
+      if (!successor) {
+        throw new BadRequestException({
+          code: 'INVALID_SUCCESSOR',
+          message: 'Người kế nhiệm được chọn không hợp lệ.',
+        });
+      }
+      return this.createRuleProposal(
+        userId,
+        vaultId,
+        {
+          proposalType: ProposalType.TRANSFER_PRIMARY_CONTRIBUTOR,
+          summaryText: `Bàn giao vai trò Người đóng góp chính cho ${successor.fullName}${dto.reason ? ` (${dto.reason.trim()})` : ''}`,
+          proposedPayload: { targetUserId: successor.userId },
+          reauthToken: dto.reauthToken,
+        },
+        reauthHeader,
+      );
+    }
+
+    return this.createRuleProposal(
+      userId,
+      vaultId,
+      {
+        proposalType: ProposalType.CONFIRM_LEAVE_VAULT,
+        summaryText: `Xác nhận ${readiness.member.fullName} rời quỹ gia đình${dto.reason ? ` (${dto.reason.trim()})` : ''}`,
+        proposedPayload: { targetUserId: userId, reason: dto.reason?.trim() ?? null },
+        reauthToken: dto.reauthToken,
+      },
+      reauthHeader,
+    );
   }
 
   private async validateAndBuildOnChainSpec(
@@ -652,114 +921,24 @@ export class GovernanceService {
     actorUserId: string,
     txHash: string,
   ) {
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM rule_change_proposals WHERE id = ${proposalId}::uuid FOR UPDATE`;
-      const prop = await tx.ruleChangeProposal.findUnique({ where: { id: proposalId } });
-      if (!prop || prop.executionStatus === 'CONFIRMED') return;
-
-      const payload = prop.proposedPayload as Record<string, unknown>;
-      const curRules = await tx.vaultRule.findUnique({ where: { vaultId } });
-      if (!curRules) return;
-
-      if (prop.proposalType === 'UPDATE_LIMITS') {
-        await tx.vaultRule.update({
-          where: { vaultId },
-          data: {
-            perTxLimitVnd: payload.perTxLimitVnd !== undefined ? BigInt(String(payload.perTxLimitVnd)) : curRules.perTxLimitVnd,
-            familyMonthlyLimitVnd: payload.familyMonthlyLimitVnd !== undefined ? BigInt(String(payload.familyMonthlyLimitVnd)) : curRules.familyMonthlyLimitVnd,
-            emergencyPerTxLimitVnd: payload.emergencyPerTxLimitVnd !== undefined ? BigInt(String(payload.emergencyPerTxLimitVnd)) : curRules.emergencyPerTxLimitVnd,
-            emergencyMonthlyLimitVnd: payload.emergencyMonthlyLimitVnd !== undefined ? BigInt(String(payload.emergencyMonthlyLimitVnd)) : curRules.emergencyMonthlyLimitVnd,
-            largeSpendThresholdVnd: payload.largeSpendThresholdVnd !== undefined ? BigInt(String(payload.largeSpendThresholdVnd)) : curRules.largeSpendThresholdVnd,
-            version: { increment: 1 },
-          },
-        });
-        const sfLimits = payload.subFundMonthlyLimits as Record<string, string | null> | undefined;
-        if (sfLimits) {
-          for (const [cat, val] of Object.entries(sfLimits)) {
-            await tx.subFund.update({
-              where: { vaultId_category: { vaultId, category: cat as SubFundCategory } },
-              data: { monthlyLimitVnd: val === null ? null : BigInt(String(val)) },
-            });
-          }
-        }
-      } else {
-        await tx.vaultRule.update({ where: { vaultId }, data: { version: { increment: 1 } } });
-      }
-
-      if (prop.proposalType === 'UPDATE_ALLOCATION') {
-        const allocs = payload.allocations as Record<string, number>;
-        for (const [cat, pct] of Object.entries(allocs)) {
-          await tx.subFund.update({
-            where: { vaultId_category: { vaultId, category: cat as SubFundCategory } },
-            data: { defaultAllocationPct: Number(pct) },
-          });
-        }
-      } else if (prop.proposalType === 'TOGGLE_SUBFUND') {
-        await tx.subFund.update({
-          where: { vaultId_category: { vaultId, category: String(payload.category) as SubFundCategory } },
-          data: { isActive: Boolean(payload.isActive) },
-        });
-      } else if (prop.proposalType === 'UPDATE_PERMISSIONS') {
-        const targetUserId = String(payload.targetUserId);
-        await tx.vaultMember.update({
-          where: { vaultId_userId: { vaultId, userId: targetUserId } },
-          data: {
-            ...(payload.canContribute !== undefined ? { canContribute: Boolean(payload.canContribute) } : {}),
-            ...(payload.canRequestSpend !== undefined ? { canRequestSpend: Boolean(payload.canRequestSpend) } : {}),
-            ...(payload.canApprove !== undefined ? { canApprove: Boolean(payload.canApprove) } : {}),
-            ...(payload.canEmergencySpend !== undefined ? { canEmergencySpend: Boolean(payload.canEmergencySpend) } : {}),
-            ...(payload.canManageMembers !== undefined ? { canManageMembers: Boolean(payload.canManageMembers) } : {}),
-          },
-        });
-      } else if (prop.proposalType === 'TRANSFER_PRIMARY_CONTRIBUTOR') {
-        const targetUserId = String(payload.targetUserId);
-        await tx.vaultMember.updateMany({
-          where: { vaultId, isPrimaryContributor: true },
-          data: { isPrimaryContributor: false },
-        });
-        await tx.vaultMember.update({
-          where: { vaultId_userId: { vaultId, userId: targetUserId } },
-          data: { isPrimaryContributor: true, canContribute: true, canApprove: true, canManageMembers: true },
-        });
-      } else if (prop.proposalType === 'CONFIRM_LEAVE_VAULT') {
-        const leaverUserId = String(payload.targetUserId ?? prop.proposerUserId);
-        // Never auto-refund assets on member leave (DEC-07)
-        await tx.vaultMember.update({
-          where: { vaultId_userId: { vaultId, userId: leaverUserId } },
-          data: { status: 'LEFT', leftAt: new Date(), isPrimaryContributor: false, canApprove: false },
-        });
-      }
-
-      await tx.ruleChangeProposal.update({
-        where: { id: proposalId },
-        data: { status: 'APPROVED', executionStatus: 'CONFIRMED', stellarTxHash: txHash, resolvedAt: new Date() },
-      });
-
-      await this.auditService.log(
-        {
-          vaultId,
-          actorUserId,
-          action: 'RULE_PROPOSAL_EXECUTED',
-          entityType: 'RULE_CHANGE_PROPOSAL',
-          entityId: proposalId,
-          txHash,
-          beforeState: { rulesVersion: curRules.version },
-          afterState: { rulesVersion: curRules.version + 1, proposalType: prop.proposalType },
-        },
+    const outcome = await this.prisma.$transaction((tx) =>
+      applyRuleProposalInTx({
         tx,
-      );
-
-      await this.notificationsService.notifyVaultMembers(
         vaultId,
-        {
-          notifType: 'RULE_UPDATED',
-          title: 'Quy tắc / quyền gia đình đã được cập nhật',
-          body: `${prop.summaryText} (Phiên bản v${curRules.version + 1}).`,
-          deepLinkRoute: '/family/rules',
-        },
-        tx,
-      );
-    });
+        proposalId,
+        actorUserId,
+        txHash,
+        auditService: this.auditService,
+        notificationsService: this.notificationsService,
+      }),
+    );
+    if (outcome.shouldSyncMultisig) {
+      try {
+        await this.blockchainService.configureVaultMultisigOnChain(vaultId);
+      } catch {
+        // Best-effort multisig update after member change
+      }
+    }
   }
 }
 
@@ -821,6 +1000,36 @@ export class GovernanceController {
       VoteDecision.REJECT,
       dto,
     );
+  }
+
+  @Post('rule-proposals/:proposalId/cancel')
+  @ApiOperation({ summary: 'Cancel pending rule proposal by proposer' })
+  cancel(
+    @CurrentUser() user: JwtUserPayload,
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Param('proposalId', ParseUUIDPipe) proposalId: string,
+  ) {
+    return this.governanceService.cancelRuleProposal(user.sub, vaultId, proposalId);
+  }
+
+  @Get('leave-readiness')
+  @ApiOperation({ summary: 'Check pending obligations & primary handover readiness before leaving vault (SCR-28)' })
+  leaveReadiness(
+    @CurrentUser() user: JwtUserPayload,
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+  ) {
+    return this.governanceService.getLeaveReadiness(user.sub, vaultId);
+  }
+
+  @Post('leave')
+  @ApiOperation({ summary: 'Initiate leave vault or primary contributor handover via 100% consensus (SCR-28)' })
+  initiateLeave(
+    @CurrentUser() user: JwtUserPayload,
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Headers('x-reauth-token') reauthHeader: string | undefined,
+    @Body() dto: LeaveVaultDto,
+  ) {
+    return this.governanceService.initiateLeaveOrHandover(user.sub, vaultId, dto, reauthHeader);
   }
 }
 

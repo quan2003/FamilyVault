@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,10 +9,88 @@ import 'package:family_vault/core/widgets/fv_sub_fund_card.dart';
 import 'package:family_vault/features/auth/presentation/account_recovery_screen.dart';
 import 'package:family_vault/features/auth/presentation/login_screen.dart';
 import 'package:family_vault/features/auth/presentation/register_screen.dart';
+import 'package:family_vault/features/governance/data/governance_repository.dart';
+import 'package:family_vault/features/reports/presentation/financial_report_screen.dart';
 import 'package:family_vault/features/spend/domain/spend_models.dart';
 import 'package:family_vault/features/spend/presentation/request_spend_screen.dart';
+import 'package:family_vault/features/transactions/data/transactions_repository.dart';
+import 'package:family_vault/features/transactions/presentation/audit_logs_screen.dart';
 import 'package:family_vault/features/vault/domain/vault_models.dart';
+import 'package:family_vault/features/vault/presentation/leave_vault_screen.dart';
 import 'package:family_vault/l10n/app_localizations.dart';
+
+class _FakeTransactionsRepo extends TransactionsRepository {
+  _FakeTransactionsRepo() : super(Dio());
+
+  @override
+  Future<Map<String, dynamic>> getReportSummary(
+    String vaultId, {
+    int months = 3,
+  }) async => {
+    'overview': {
+      'totalContributedVnd': '20000000',
+      'totalSpentVnd': '7000001',
+      'availableVnd': '12999999',
+      'lockedPendingVnd': '0',
+      'contributionCount': 2,
+      'spendCount': 4,
+    },
+    'memberContributions': [
+      {
+        'userId': 'u1',
+        'fullName': 'Anh Minh',
+        'totalVnd': '20000000',
+        'count': 2,
+        'sharePct': 100,
+      },
+    ],
+    'subFundBreakdown': [
+      {
+        'name': 'Sinh hoạt',
+        'balanceVnd': '4999999',
+        'spentVnd': '6000001',
+        'defaultAllocationPct': 50,
+      },
+    ],
+    'monthlyTrend': [
+      {'month': '2026-12', 'contributedVnd': '20000000', 'spentVnd': '7000001'},
+    ],
+  };
+
+  @override
+  Future<List<Map<String, dynamic>>> listAuditLogs(String vaultId) async => [
+    {
+      'id': 'a1',
+      'action': 'RULE_PROPOSAL_EXECUTED',
+      'actorName': 'Bố Hùng',
+      'entityType': 'RULE_CHANGE_PROPOSAL',
+      'txHash': 'abcdef1234567890abcdef1234567890',
+      'createdAt': '2026-12-08T09:00:00Z',
+    },
+  ];
+}
+
+class _FakeGovernanceRepo extends GovernanceRepository {
+  _FakeGovernanceRepo() : super(Dio());
+
+  @override
+  Future<Map<String, dynamic>> getLeaveReadiness(String vaultId) async => {
+    'member': {
+      'userId': 'u1',
+      'fullName': 'Anh Minh',
+      'isPrimaryContributor': true,
+    },
+    'pendingSpendCount': 0,
+    'pendingTransferCount': 0,
+    'pendingRuleProposalCount': 0,
+    'mustHandoverPrimary': true,
+    'canSubmitLeave': true,
+    'blockingReasons': <String>[],
+    'eligibleSuccessors': [
+      {'userId': 'u2', 'fullName': 'Mẹ Lan', 'displayRole': 'Mẹ'},
+    ],
+  };
+}
 
 Widget _wrapScreen(Widget child) {
   return ProviderScope(
@@ -189,6 +268,105 @@ void main() {
       expect(find.text('Đã giải ngân tự động thành công'), findsOneWidget);
       expect(find.text('500.000 đ'), findsOneWidget);
       expect(find.text('Mua thuốc cảm cho Bố'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SCR-24 FinancialReportScreen renders overview & member contributions',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            transactionsRepositoryProvider.overrideWithValue(
+              _FakeTransactionsRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: FvTheme.buildLightTheme(),
+            locale: const Locale('vi'),
+            supportedLocales: const [Locale('vi'), Locale('en')],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const FinancialReportScreen(vaultId: 'v1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Báo cáo tài chính gia đình'), findsOneWidget);
+      expect(find.text('20.000.000 đ'), findsNWidgets(2));
+      expect(find.text('12.999.999 đ'), findsOneWidget);
+      expect(find.text('Anh Minh'), findsOneWidget);
+    },
+  );
+
+  testWidgets('SCR-29 AuditLogsScreen renders audit events & tx reference', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          transactionsRepositoryProvider.overrideWithValue(
+            _FakeTransactionsRepo(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: FvTheme.buildLightTheme(),
+          locale: const Locale('vi'),
+          supportedLocales: const [Locale('vi'), Locale('en')],
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: const AuditLogsScreen(vaultId: 'v1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('RULE_PROPOSAL_EXECUTED'), findsOneWidget);
+    expect(find.textContaining('Bố Hùng'), findsOneWidget);
+  });
+
+  testWidgets(
+    'SCR-28 LeaveVaultScreen renders readiness check & primary handover selector',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            governanceRepositoryProvider.overrideWithValue(
+              _FakeGovernanceRepo(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: FvTheme.buildLightTheme(),
+            locale: const Locale('vi'),
+            supportedLocales: const [Locale('vi'), Locale('en')],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const LeaveVaultScreen(vaultId: 'v1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Đề xuất bàn giao Người đóng góp chính'),
+        findsOneWidget,
+      );
+      expect(find.text('Mẹ Lan (Mẹ)'), findsOneWidget);
     },
   );
 }

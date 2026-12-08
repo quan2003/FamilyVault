@@ -1,7 +1,10 @@
 import { ReconciliationService } from './reconciliation.service';
+import { ReconciliationWorkerService } from './reconciliation.worker';
 import { PrismaService } from '../prisma/prisma.module';
 import { BlockchainService } from './blockchain.service';
 import { AuditService } from '../audit/audit.service';
+import { ConfigService } from '@nestjs/config';
+import { AppLoggerService } from '../../common/logger/app-logger.service';
 
 describe('ReconciliationService', () => {
   it('recovers interrupted RECONCILIATION_REQUIRED contribution when Soroban tx is CONFIRMED without double-crediting', async () => {
@@ -199,6 +202,107 @@ describe('ReconciliationService', () => {
       where: { id: 'bc-spend-1' },
       data: { retryCount: { increment: 1 } },
     });
+  });
+
+  it('recovers interrupted RULE_EXECUTION when on-chain execute_rule_update confirmed without duplicate bump', async () => {
+    const rec = {
+      id: 'bc-rule-1',
+      vaultId: 'v1',
+      transactionId: null,
+      referenceType: 'RULE_EXECUTION',
+      referenceId: 'prop-1',
+      txHash: 'ruleexec64txhash',
+      syncStatus: 'PENDING_CONFIRMATION',
+    };
+
+    const ruleUpdate = jest.fn().mockResolvedValue({});
+    const propUpdate = jest.fn().mockResolvedValue({});
+    const bcUpdate = jest.fn().mockResolvedValue({});
+
+    const prisma = {
+      blockchainRecord: { findMany: jest.fn().mockResolvedValue([rec]) },
+      $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          $queryRaw: jest.fn().mockResolvedValue([]),
+          ruleChangeProposal: {
+            findUnique: jest.fn().mockResolvedValue({
+              id: 'prop-1',
+              vaultId: 'v1',
+              proposerUserId: 'u-admin',
+              proposalType: 'UPDATE_LIMITS',
+              summaryText: 'Tăng hạn mức',
+              proposedPayload: { perTxLimitVnd: '900000' },
+              executionStatus: 'PENDING_CONFIRMATION',
+              resolvedAt: null,
+            }),
+            update: propUpdate,
+          },
+          vaultRule: {
+            findUnique: jest.fn().mockResolvedValue({
+              vaultId: 'v1',
+              perTxLimitVnd: 500000n,
+              familyMonthlyLimitVnd: 10000000n,
+              emergencyPerTxLimitVnd: 10000000n,
+              emergencyMonthlyLimitVnd: 10000000n,
+              largeSpendThresholdVnd: 5000000n,
+              version: 1,
+            }),
+            update: ruleUpdate,
+          },
+          blockchainRecord: { update: bcUpdate },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const bc = {
+      queryTransactionStatus: jest.fn().mockResolvedValue({
+        status: 'CONFIRMED',
+        ledgerSequence: 7100001n,
+      }),
+    } as unknown as BlockchainService;
+
+    const svc = new ReconciliationService(prisma, bc, { log: jest.fn().mockResolvedValue(undefined) } as unknown as AuditService);
+    const out = await svc.reconcileVaultPendingRecords('v1', 'u-worker');
+    expect(out.results[0].newStatus).toBe('CONFIRMED');
+    expect(ruleUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { vaultId: 'v1' },
+        data: expect.objectContaining({ perTxLimitVnd: 900000n, version: { increment: 1 } }),
+      }),
+    );
+    expect(propUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'prop-1' },
+        data: expect.objectContaining({ status: 'APPROVED', executionStatus: 'CONFIRMED' }),
+      }),
+    );
+  });
+
+  it('ReconciliationWorkerService runs pending reconciliation and expired TTL lock settlement in one cycle', async () => {
+    const prisma = {
+      blockchainRecord: { findMany: jest.fn().mockResolvedValue([{ vaultId: 'v1' }]) },
+      spendRequest: { findMany: jest.fn().mockResolvedValue([{ vaultId: 'v2' }]) },
+      fundTransfer: { findMany: jest.fn().mockResolvedValue([]) },
+      ruleChangeProposal: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+
+    const recSvc = {
+      reconcileVaultPendingRecords: jest.fn().mockResolvedValue({ processedCount: 1, results: [] }),
+      settleExpiredProposalsForVault: jest.fn().mockResolvedValue({
+        expiredSpends: 2,
+        expiredTransfers: 0,
+        expiredRules: 0,
+      }),
+    } as unknown as ReconciliationService;
+
+    const cfg = { get: jest.fn().mockReturnValue('test') } as unknown as ConfigService;
+    const logger = { info: jest.fn() } as unknown as AppLoggerService;
+
+    const worker = new ReconciliationWorkerService(prisma, recSvc, cfg, logger);
+    const cycle = await worker.runCycleNow();
+    expect(cycle.reconciledCount).toBe(1);
+    expect(cycle.expiredCount).toBe(2);
+    expect(cycle.vaultsChecked).toBe(2);
   });
 });
 

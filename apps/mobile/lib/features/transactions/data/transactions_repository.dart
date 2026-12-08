@@ -50,4 +50,31 @@ class TransactionsRepository {
       throw ApiException.fromDioError(e);
     }
   }
+
+  Future<List<Map<String, dynamic>>> listAuditLogs(String vaultId) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/vaults/$vaultId/audit-logs',
+      );
+      final items = (res.data!['data'] as List<dynamic>?) ?? [];
+      return items.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getReportSummary(
+    String vaultId, {
+    int months = 3,
+  }) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/vaults/$vaultId/reports/summary',
+        queryParameters: {'months': months},
+      );
+      return res.data!['data'] as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
 }

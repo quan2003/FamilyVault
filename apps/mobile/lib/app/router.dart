@@ -13,16 +13,19 @@ import '../features/contribution/presentation/contribute_flow_screens.dart';
 import '../features/governance/presentation/family_rules_screen.dart';
 import '../features/notifications/presentation/notifications_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/reports/presentation/financial_report_screen.dart';
 import '../features/shell/presentation/main_shell_screen.dart';
 import '../features/spend/presentation/approvals_tab_screen.dart';
 import '../features/spend/presentation/request_spend_screen.dart';
 import '../features/spend/presentation/spend_detail_screen.dart';
+import '../features/transactions/presentation/audit_logs_screen.dart';
 import '../features/transactions/presentation/history_tab_screen.dart';
 import '../features/transfers/presentation/transfer_funds_screen.dart';
 import '../features/vault/presentation/create_vault_screen.dart';
 import '../features/vault/presentation/home_dashboard_screen.dart';
 import '../features/vault/presentation/invite_members_screen.dart';
 import '../features/vault/presentation/join_vault_screen.dart';
+import '../features/vault/presentation/leave_vault_screen.dart';
 import '../features/vault/presentation/members_screen.dart';
 import '../features/vault/presentation/sub_fund_detail_screen.dart';
 
@@ -158,6 +161,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           vaultId: state.pathParameters['vaultId']!,
           transactionId: state.pathParameters['transactionId']!,
         ),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/reports',
+        builder: (context, state) =>
+            FinancialReportScreen(vaultId: state.pathParameters['vaultId']!),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/leave',
+        builder: (context, state) =>
+            LeaveVaultScreen(vaultId: state.pathParameters['vaultId']!),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/audit-logs',
+        builder: (context, state) =>
+            AuditLogsScreen(vaultId: state.pathParameters['vaultId']!),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

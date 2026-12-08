@@ -59,7 +59,7 @@
 | **API-VAULT-06** | `POST /vaults/join` & `GET /vaults/invitations/:inviteCode/preview` | Xem trước thông tin quỹ từ mã mời/QR và tham gia quỹ (chống trùng lặp/hết hạn/thu hồi). | JWT |
 | **API-VAULT-07** | `GET /vaults/:vaultId/members` | Danh sách thành viên kèm quyền hạn & danh sách lời mời đang chờ. | `VaultMemberGuard` |
 | **API-VAULT-08** | `PATCH /vaults/:vaultId/members/:memberId/permissions` | Đề xuất hoặc cập nhật quyền thành viên theo quy tắc đồng thuận. | `VaultMemberGuard` |
-| **API-VAULT-09** | `POST /vaults/:vaultId/leave` | Kiểm tra điều kiện & thực hiện rời quỹ / bàn giao Người đóng góp chính. | `VaultMemberGuard` |
+| **API-VAULT-09** | `GET /vaults/:vaultId/leave-readiness` & `POST /vaults/:vaultId/leave` | Kiểm tra nghĩa vụ chờ duyệt & khởi tạo đề xuất bàn giao Người đóng góp chính hoặc rời quỹ qua đồng thuận 100% (`SCR-28`). | `VaultMemberGuard` + Re-auth |
 
 ### 2.3. `ContributionsModule` (`/vaults/:vaultId/contributions`)
 | ID | Method & Path | Mô tả | Auth / Guard |
@@ -94,14 +94,14 @@
 | :--- | :--- | :--- | :--- |
 | **API-HIST-01** | `GET /vaults/:vaultId/transactions` | Lịch sử giao dịch phân trang, lọc theo `txType`, `status`, `subFundId`, `actorUserId`, `fromDate`, `toDate` + thông tin `blockchainRecord`. | `VaultMemberGuard` |
 | **API-HIST-02** | `GET /vaults/:vaultId/transactions/:transactionId` | Chi tiết giao dịch (kèm `spendRequest` nếu có, phê duyệt, hóa đơn & `blockchainRecord` cho accordion `Chi tiết kỹ thuật`). | `VaultMemberGuard` |
-| **API-HIST-03** | `GET /vaults/:vaultId/audit-logs` & `GET /vaults/:vaultId/reports/summary` | Truy vấn Audit Log bất biến của quỹ (`TransactionsController`) và báo cáo tài chính (`Phase 4+`). | `VaultMemberGuard` |
+| **API-HIST-03** | `GET /vaults/:vaultId/audit-logs` & `GET /vaults/:vaultId/reports/summary?months=...` | Truy vấn Audit Log bất biến (`SCR-29`) kèm `actorName`/`explorerUrl` và Báo cáo tài chính đa chiều (`SCR-24`, `BigInt`). | `VaultMemberGuard` |
 | **API-NOTIF-01** | `GET /notifications` & `PATCH /notifications/:id/read` & `POST /notifications/read-all` | Lấy danh sách thông báo, số lượng chưa đọc và đánh dấu đã đọc. | JWT |
 
 ### 2.8. `BlockchainModule` & `AuditModule`
 | ID | Method & Path | Mô tả | Auth / Guard |
 | :--- | :--- | :--- | :--- |
-| **API-CHAIN-01** | `GET /vaults/:vaultId/blockchain/status` | Thông tin Stellar Vault Public Key, Soroban Contract ID, danh sách bản ghi on-chain và trạng thái đối soát. | `VaultMemberGuard` |
-| **API-CHAIN-02** | `POST /vaults/:vaultId/blockchain/reconcile` | Kích hoạt đối soát thủ công các bản ghi `PENDING_ONCHAIN` / `NEEDS_RECONCILIATION` với Stellar Testnet RPC. | `VaultMemberGuard` |
+| **API-CHAIN-01** | `GET /vaults/:vaultId/blockchain/status` | Thông tin Stellar Vault Public Key, Soroban Contract ID, danh sách bản ghi on-chain, **Native Stellar Multisig `2/3` (`signers`, `thresholds`)**, **Worker Stats** và trạng thái đối soát 3 chiều. | `VaultMemberGuard` |
+| **API-CHAIN-02** | `POST /vaults/:vaultId/blockchain/reconcile` & `POST /vaults/:vaultId/blockchain/sync-multisig` | Kích hoạt đối soát + chốt quá hạn 24h cho các bản ghi chờ (`CONTRIBUTION`, `SPEND_EXECUTION`, `FUND_TRANSFER`, `RULE_EXECUTION`) và đồng bộ Signers Multisig 2/3 lên Stellar Horizon Testnet. | `VaultMemberGuard` |
 | **API-AUDIT-01** | `GET /vaults/:vaultId/audit-logs` | Truy vấn nhật ký kiểm toán của quỹ (có phân trang & lọc action). | `VaultMemberGuard` |
 
 ### 2.9. Endpoints Mở rộng Full Product (Phase 5–7)

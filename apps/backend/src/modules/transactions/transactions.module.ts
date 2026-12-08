@@ -168,11 +168,154 @@ export class TransactionsService {
   }
 
   async listAuditLogs(vaultId: string) {
-    return this.prisma.auditLog.findMany({
+    const logs = await this.prisma.auditLog.findMany({
       where: { vaultId },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
+    const actorIds = Array.from(
+      new Set(logs.map((l) => l.actorUserId).filter((id): id is string => Boolean(id))),
+    );
+    const actors = actorIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: actorIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : [];
+    const actorMap = new Map(actors.map((a) => [a.id, a]));
+
+    return logs.map((l) => ({
+      id: l.id,
+      vaultId: l.vaultId,
+      actorUserId: l.actorUserId,
+      actorName: l.actorUserId ? (actorMap.get(l.actorUserId)?.fullName ?? 'Hệ thống') : 'Hệ thống',
+      actorEmail: l.actorUserId ? (actorMap.get(l.actorUserId)?.email ?? null) : null,
+      action: l.action,
+      entityType: l.entityType,
+      entityId: l.entityId,
+      beforeState: l.beforeState,
+      afterState: l.afterState,
+      txHash: l.txHash,
+      explorerUrl: this.blockchainService.getExplorerTxUrl(l.txHash),
+      createdAt: l.createdAt,
+    }));
+  }
+
+  async getFinancialReportSummary(vaultId: string, monthsCount = 3) {
+    const months = Math.min(12, Math.max(1, Number(monthsCount) || 3));
+    const [subFunds, members, contributions, spendRequests] = await Promise.all([
+      this.prisma.subFund.findMany({ where: { vaultId } }),
+      this.prisma.vaultMember.findMany({
+        where: { vaultId, status: 'ACTIVE' },
+        include: { user: { select: { id: true, fullName: true } } },
+      }),
+      this.prisma.contribution.findMany({
+        where: { vaultId, status: 'CONFIRMED' },
+        include: { contributor: { select: { id: true, fullName: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.spendRequest.findMany({
+        where: { vaultId, status: 'APPROVED', executionStatus: 'CONFIRMED' },
+        include: { subFund: { select: { category: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const totalContributedVnd = contributions.reduce((acc, c) => acc + c.creditedVndAmount, 0n);
+    const totalSpentVnd = spendRequests.reduce((acc, s) => acc + s.amountVnd, 0n);
+    const totalBalanceVnd = subFunds.reduce((acc, s) => acc + s.balanceVnd, 0n);
+    const totalLockedVnd = subFunds.reduce((acc, s) => acc + s.lockedPendingVnd, 0n);
+
+    // Contribution breakdown by member (integer VND)
+    const contribMap = new Map<string, { userId: string; fullName: string; totalVnd: bigint; count: number }>();
+    for (const m of members) {
+      contribMap.set(m.userId, { userId: m.userId, fullName: m.user.fullName, totalVnd: 0n, count: 0 });
+    }
+    for (const c of contributions) {
+      const prev = contribMap.get(c.contributorUserId) ?? {
+        userId: c.contributorUserId,
+        fullName: c.contributor.fullName,
+        totalVnd: 0n,
+        count: 0,
+      };
+      prev.totalVnd += c.creditedVndAmount;
+      prev.count += 1;
+      contribMap.set(c.contributorUserId, prev);
+    }
+
+    // Spend breakdown by sub-fund
+    const spentBySubFund = new Map<string, bigint>();
+    for (const s of spendRequests) {
+      spentBySubFund.set(s.subFundId, (spentBySubFund.get(s.subFundId) ?? 0n) + s.amountVnd);
+    }
+
+    // Monthly inflow vs outflow in Asia/Ho_Chi_Minh (UTC+7)
+    const vnMonthKey = (d: Date) => {
+      const vn = new Date(d.getTime() + 7 * 3600 * 1000);
+      return `${vn.getUTCFullYear()}-${String(vn.getUTCMonth() + 1).padStart(2, '0')}`;
+    };
+    const nowVn = new Date(Date.now() + 7 * 3600 * 1000);
+    const monthBuckets: Array<{ month: string; contributedVnd: bigint; spentVnd: bigint }> = [];
+    for (let i = months - 1; i >= 0; i--) {
+      const dt = new Date(Date.UTC(nowVn.getUTCFullYear(), nowVn.getUTCMonth() - i, 1));
+      const key = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+      monthBuckets.push({ month: key, contributedVnd: 0n, spentVnd: 0n });
+    }
+    const bucketMap = new Map(monthBuckets.map((b) => [b.month, b]));
+    for (const c of contributions) {
+      const b = bucketMap.get(vnMonthKey(c.createdAt));
+      if (b) b.contributedVnd += c.creditedVndAmount;
+    }
+    for (const s of spendRequests) {
+      const b = bucketMap.get(vnMonthKey(s.executedAt ?? s.createdAt));
+      if (b) b.spentVnd += s.amountVnd;
+    }
+
+    return {
+      vaultId,
+      months,
+      overview: {
+        totalContributedVnd: totalContributedVnd.toString(),
+        totalSpentVnd: totalSpentVnd.toString(),
+        currentBalanceVnd: totalBalanceVnd.toString(),
+        lockedPendingVnd: totalLockedVnd.toString(),
+        availableVnd: (totalBalanceVnd - totalLockedVnd).toString(),
+        contributionCount: contributions.length,
+        spendCount: spendRequests.length,
+      },
+      memberContributions: Array.from(contribMap.values())
+        .filter((m) => m.totalVnd > 0n)
+        .sort((a, b) => (b.totalVnd > a.totalVnd ? 1 : b.totalVnd < a.totalVnd ? -1 : 0))
+        .map((m) => ({
+          userId: m.userId,
+          fullName: m.fullName,
+          totalVnd: m.totalVnd.toString(),
+          count: m.count,
+          sharePct:
+            totalContributedVnd > 0n
+              ? Number((m.totalVnd * 100n) / totalContributedVnd)
+              : 0,
+        })),
+      subFundBreakdown: subFunds.map((sf) => {
+        const spent = spentBySubFund.get(sf.id) ?? 0n;
+        return {
+          subFundId: sf.id,
+          category: sf.category,
+          name: sf.name,
+          isActive: sf.isActive,
+          balanceVnd: sf.balanceVnd.toString(),
+          lockedPendingVnd: sf.lockedPendingVnd.toString(),
+          spentVnd: spent.toString(),
+          defaultAllocationPct: sf.defaultAllocationPct,
+        };
+      }),
+      monthlyTrend: monthBuckets.map((b) => ({
+        month: b.month,
+        contributedVnd: b.contributedVnd.toString(),
+        spentVnd: b.spentVnd.toString(),
+        netVnd: (b.contributedVnd - b.spentVnd).toString(),
+      })),
+    };
   }
 }
 
@@ -226,9 +369,18 @@ export class TransactionsController {
   }
 
   @Get('audit-logs')
-  @ApiOperation({ summary: 'List append-only vault audit logs' })
+  @ApiOperation({ summary: 'List append-only vault audit logs (SCR-29)' })
   auditLogs(@Param('vaultId', ParseUUIDPipe) vaultId: string) {
     return this.txService.listAuditLogs(vaultId);
+  }
+
+  @Get('reports/summary')
+  @ApiOperation({ summary: 'Financial analytics summary across members, sub-funds and months (SCR-24)' })
+  reportSummary(
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Query('months') months?: number,
+  ) {
+    return this.txService.getFinancialReportSummary(vaultId, months);
   }
 }
 

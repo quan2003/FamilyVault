@@ -170,6 +170,25 @@ class FamilyHubScreen extends ConsumerWidget {
               subtitle: 'Hạn mức, phân bổ, phân quyền & bàn giao người đóng góp chính',
               onTap: () => context.push('/vault/$vaultId/rules'),
             ),
+            _HubTile(
+              icon: Icons.bar_chart_outlined,
+              title: 'Báo cáo tài chính gia đình',
+              subtitle: 'Thống kê đóng góp thành viên, chi tiêu 5 quỹ & xu hướng tháng',
+              onTap: () => context.push('/vault/$vaultId/reports'),
+            ),
+            _HubTile(
+              icon: Icons.receipt_long_outlined,
+              title: 'Nhật ký kiểm toán (Audit Log)',
+              subtitle: 'Lịch sử bất biến mọi thay đổi quyền, quy tắc & giao dịch on-chain',
+              onTap: () => context.push('/vault/$vaultId/audit-logs'),
+            ),
+            _HubTile(
+              icon: Icons.exit_to_app,
+              title: 'Rời quỹ & Bàn giao vai trò',
+              subtitle:
+                  'Kiểm tra giao dịch chờ và bàn giao Người đóng góp chính',
+              onTap: () => context.push('/vault/$vaultId/leave'),
+            ),
           ],
           _HubTile(
             icon: Icons.add_home_outlined,

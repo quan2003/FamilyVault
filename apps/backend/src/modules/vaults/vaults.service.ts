@@ -257,6 +257,11 @@ export class VaultsService {
       });
 
       onChainInit = { txHash: txRes.txHash, status: txRes.status };
+      try {
+        await this.blockchainService.configureVaultMultisigOnChain(vaultId);
+      } catch {
+        // Vault Account Friendbot/Multisig can also sync when 2nd member joins or via /blockchain/sync-multisig
+      }
     }
 
     // Generate default first invitation code so Step 2 (SCR-04) is immediately ready
@@ -941,6 +946,11 @@ export class VaultsService {
             });
           } catch {
             // Recorded off-chain; reconciliation/admin sync can retry if vault was seeded off-chain
+          }
+          try {
+            await this.blockchainService.configureVaultMultisigOnChain(result.vaultId);
+          } catch {
+            // Best-effort multisig upgrade
           }
         }
       }

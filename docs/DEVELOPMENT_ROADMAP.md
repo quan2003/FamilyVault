@@ -10,9 +10,9 @@
 | :---: | :--- | :--- | :--- |
 | **Phase 0** | System Analysis & Technical Foundation | **DONE** | Audit tài liệu Word + 16 màn hình Figma, audit môi trường, kiến trúc 18 tài liệu nền tảng |
 | **Phase 1** | Project Foundation & Initial Implementation | **DONE** | Monorepo, Docker PostgreSQL 16 + Prisma 19 bảng + seed, Backend Auth/Health cơ bản, Flutter Design System, Soroban foundation |
-| **Phase 2** | **Family & Vault Management** *(Hiện tại)* | **IN_PROGRESS** | Nâng cấp Auth Email + Recovery Codes (bỏ OTP SMS), Tạo/Chuyển đổi Vault, 5 Quỹ, Mời/QR, Thành viên/RBAC, Dashboard thật, Đóng góp 3 bước + FX mô phỏng, Stellar Testnet `FVND` SAC + `FamilyVaultContract v2` + `ReconciliationService` |
-| **Phase 3** | Financial Management & Approval Engine | **PENDING** | Chi tiêu 4 tầng, Reservation concurrency, Đồng thuận `2/3` + Snapshot, Cấm tự duyệt, Hết hạn 24h, Chi khẩn cấp, Điều chuyển quỹ, Đề xuất & biểu quyết Quy tắc của nhà (100%) |
-| **Phase 4** | Complete Stellar & Soroban Integration | **PENDING** | Hoàn thiện toàn bộ on-chain state machine cho Chi tiêu/Phê duyệt/Khẩn cấp/Điều chuyển/Quy tắc trên Soroban, Multisig Vault Account 2/3, Worker đối soát tự động & xử lý lệch trạng thái |
+| **Phase 2** | **Family & Vault Management** | **DONE** | Auth Email + Recovery Codes (bỏ OTP SMS), Tạo/Chuyển đổi Vault, 5 Quỹ, Mời/QR, Thành viên/RBAC, Dashboard thật, Đóng góp 3 bước + FX mô phỏng, Stellar Testnet `FVND` SAC + `FamilyVaultContract v2` + `ReconciliationService` |
+| **Phase 3** | Financial Management & Approval Engine | **DONE** | Chi tiêu 4 tầng, Reservation concurrency, Đồng thuận `2/3` + Snapshot, Cấm tự duyệt, Hết hạn 24h, Chi khẩn cấp, Điều chuyển quỹ, Đề xuất & biểu quyết Quy tắc của nhà (100%) |
+| **Phase 4** | Complete Stellar & Soroban Integration + Full Core Mobile | **DONE** | Horizon Native Stellar Vault Multisig `2/3`, `ReconciliationWorkerService` tự động đối soát & hết hạn 24h, khôi phục lỗi `RULE_EXECUTION`, hoàn thiện đủ 30 màn hình cốt lõi (`SCR-15`, `SCR-24`, `SCR-26`, `SCR-28`, `SCR-29`) với dữ liệu thực |
 | **Phase 5** | Complete Mobile Application | **PENDING** | Hoàn thiện toàn bộ UI còn thiếu: Lịch sử đa chiều + Chi tiết kỹ thuật, Phân tích tài chính, Xuất PDF/Excel, Trung tâm Thông báo đầy đủ, Sinh trắc học mở khóa, Accessibility nâng cao & i18n (`vi`/`en`) |
 | **Phase 6** | Healthcare Marketplace | **PENDING** | Danh mục thiết bị y tế & nhà cung cấp mô phỏng, Giỏ hàng theo quỹ, Yêu cầu mua -> Phê duyệt `2/3`, Thanh toán `FVND` Testnet qua Adapter, Quản lý đơn hàng |
 | **Phase 7** | Web Administration | **PENDING** | Next.js + TypeScript + Tailwind CSS (`apps/admin`): Đăng nhập Admin, Quản trị Catalog/Đối tác Y tế, Giám sát Hệ thống, Xem Audit Log & Đối soát Blockchain (không backdoor tài chính) |
@@ -38,10 +38,10 @@
 - **API & UI:** `/spend-requests/*`, `/transfers/*`, `/rules/*`; UI `SCR-11`, `SCR-12`, `SCR-16`, `SCR-20`, `SCR-21`, `SCR-23`, `SCR-27`, `SCR-28`.
 - **Test Cases & Exit Criteria:** Chi trong hạn mức, vượt hạn mức, chi lớn `2/3`, cấm tự duyệt, snapshot không giảm ngưỡng, hết hạn 24h hoàn reservation, chi khẩn cấp, điều chuyển quỹ, đổi quy tắc 100%, concurrent double-spend protection.
 
-### Phase 4 — Complete Stellar & Soroban Integration
+### Phase 4 — Complete Stellar & Soroban Integration *(Đã hoàn tất)*
 - **Dependencies:** Phase 3 nghiệm thu.
-- **Phạm vi:** Đưa toàn bộ `create_spend_proposal`, `approve_spend`, `reject_spend`, `execute_spend`, `execute_emergency_spend`, `transfer_subfund`, `update_rules`, `expire_proposal` lên Soroban + Multisig Vault 2/3 + Worker đối soát tự động.
-- **Acceptance Criteria:** Mọi giải ngân Testnet đều đi qua Smart Contract, không có đường rút trực tiếp từ custodial wallet; reconciliation worker xử lý thành công kịch bản crash giữa chừng.
+- **Phạm vi đã thực thi:** Đưa toàn bộ lifecycle Chi tiêu / Điều chuyển / Quy tắc lên `FamilyVaultContract v3.0.0`, tích hợp **Native Stellar Vault Account Multisig `2/3`** (`configureVaultMultisigOnChain`, ngưỡng Horizon `med/high >= 2`), **Worker đối soát & hết hạn 24h tự động** (`ReconciliationWorkerService` hỗ trợ khôi phục `CONTRIBUTION`, `SPEND_EXECUTION`, `FUND_TRANSFER`, `RULE_EXECUTION`), cùng hoàn thiện các màn hình `SCR-15`, `SCR-24`, `SCR-26`, `SCR-28`, `SCR-29`.
+- **Acceptance Criteria:** Mọi giải ngân Testnet đi qua Smart Contract (không có đường rút trực tiếp từ custodial wallet); Multisig 2/3 hoạt động thực trên Horizon Testnet; reconciliation worker xử lý thành công kịch bản crash giữa chừng; Android Emulator APK hoạt động end-to-end.
 
 ### Phase 5 — Complete Mobile Application
 - **Dependencies:** Phase 4 nghiệm thu.

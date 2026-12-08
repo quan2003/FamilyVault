@@ -9,6 +9,7 @@ import * as crypto from 'crypto';
 import {
   Account,
   Address,
+  Asset,
   Contract,
   Horizon,
   Keypair,
@@ -872,6 +873,38 @@ export class BlockchainService {
     return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
   }
 
+  async expireFundTransferOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    transferId: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'expire_fund_transfer',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.transferId), { type: 'bytes' }),
+    );
+    return this.submitAndPollSorobanTx(op, distributorKp, [], activeContractId);
+  }
+
+  async expireRuleUpdateOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    proposalId: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'expire_rule_update',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.proposalId), { type: 'bytes' }),
+    );
+    return this.submitAndPollSorobanTx(op, distributorKp, [], activeContractId);
+  }
+
   async executeRuleUpdateOnChain(params: {
     contractId: string;
     vaultId: string;
@@ -886,6 +919,282 @@ export class BlockchainService {
       nativeToScVal(this.uuidToBytes32(params.proposalId), { type: 'bytes' }),
     );
     return this.submitAndPollSorobanTx(op, distributorKp, [], activeContractId);
+  }
+
+  /**
+   * Configures Native Stellar Account Multisig (Tier 2 in BLOCKCHAIN_DESIGN.md) on the Vault Account:
+   * - Adds each active CAN_APPROVE member's custodial public key as weight-1 signer.
+   * - Sets medThreshold = highThreshold = max(2, ceil(2 * N / 3)) when >= 2 approvers exist so no
+   *   single compromised key (including Vault Master Key alone) can mutate or drain the account.
+   */
+  async configureVaultMultisigOnChain(vaultId: string): Promise<{
+    configured: boolean;
+    txHash: string | null;
+    medThreshold: number;
+    highThreshold: number;
+    signerCount: number;
+    errorMessage?: string;
+  }> {
+    const vault = await this.prisma.familyVault.findUnique({ where: { id: vaultId } });
+    if (
+      !vault ||
+      vault.backingType === 'SIMULATED_OFFCHAIN_DEMO' ||
+      vault.sorobanContractId === 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER'
+    ) {
+      return {
+        configured: false,
+        txHash: null,
+        medThreshold: 0,
+        highThreshold: 0,
+        signerCount: 0,
+        errorMessage: 'Vault is simulated off-chain',
+      };
+    }
+
+    const [vaultKeyRow, activeApprovers] = await Promise.all([
+      this.prisma.custodialKey.findUnique({
+        where: { ownerType_ownerId: { ownerType: 'VAULT', ownerId: vaultId } },
+      }),
+      this.prisma.vaultMember.findMany({
+        where: { vaultId, status: 'ACTIVE', canApprove: true },
+        orderBy: { joinedAt: 'asc' },
+      }),
+    ]);
+
+    if (!vaultKeyRow) {
+      return {
+        configured: false,
+        txHash: null,
+        medThreshold: 0,
+        highThreshold: 0,
+        signerCount: 0,
+        errorMessage: 'Missing VAULT custodial key',
+      };
+    }
+
+    const memberKeys = await this.prisma.custodialKey.findMany({
+      where: {
+        ownerType: 'USER',
+        ownerId: { in: activeApprovers.map((m) => m.userId) },
+      },
+    });
+    const desiredPubs = Array.from(new Set(memberKeys.map((k) => k.stellarPublicKey)));
+    const quorum =
+      desiredPubs.length >= 2
+        ? Math.max(2, Math.floor((2 * desiredPubs.length + 2) / 3))
+        : 1;
+
+    try {
+      const vaultKp = this.kmsService.decryptToKeypair({
+        encryptedSecretKey: vaultKeyRow.encryptedSecretKey,
+        encryptedDek: vaultKeyRow.encryptedDek,
+        iv: vaultKeyRow.iv,
+        authTag: vaultKeyRow.authTag,
+      });
+
+      await this.ensureAccountFundedTestnet(vaultKp.publicKey());
+
+      const horizon = new Horizon.Server(this.horizonUrl);
+      const account = await horizon.loadAccount(vaultKp.publicKey());
+
+      const hasTrust =
+        !this.issuerPublicKey ||
+        account.balances.some(
+          (b) =>
+            'asset_code' in b &&
+            b.asset_code === this.assetCode &&
+            b.asset_issuer === this.issuerPublicKey,
+        );
+
+      const existingSignerKeys = new Set(
+        account.signers
+          .filter((s) => s.type === 'ed25519_public_key' && s.key !== vaultKp.publicKey() && s.weight > 0)
+          .map((s) => s.key),
+      );
+
+      // Build tx sponsored/fee-paid cleanly by vaultKp itself
+      const builder = new TransactionBuilder(account, {
+        fee: '100',
+        networkPassphrase: this.networkPassphrase,
+      });
+
+      let opCount = 0;
+      if (!hasTrust && this.issuerPublicKey) {
+        builder.addOperation(
+          Operation.changeTrust({ asset: new Asset(this.assetCode, this.issuerPublicKey) }),
+        );
+        opCount += 1;
+      }
+
+      // Add desired approver signers not yet present
+      for (const pub of desiredPubs) {
+        if (!existingSignerKeys.has(pub)) {
+          builder.addOperation(
+            Operation.setOptions({ signer: { ed25519PublicKey: pub, weight: 1 } }),
+          );
+          opCount += 1;
+        }
+      }
+
+      // Remove stale signers that are no longer active CAN_APPROVE members
+      for (const oldPub of existingSignerKeys) {
+        if (!desiredPubs.includes(oldPub)) {
+          builder.addOperation(
+            Operation.setOptions({ signer: { ed25519PublicKey: oldPub, weight: 0 } }),
+          );
+          opCount += 1;
+        }
+      }
+
+      const curMed = account.thresholds.med_threshold;
+      const curHigh = account.thresholds.high_threshold;
+      if (curMed !== quorum || curHigh !== quorum || account.thresholds.low_threshold !== 1) {
+        builder.addOperation(
+          Operation.setOptions({
+            masterWeight: 1,
+            lowThreshold: 1,
+            medThreshold: quorum,
+            highThreshold: quorum,
+          }),
+        );
+        opCount += 1;
+      }
+
+      if (opCount === 0) {
+        return {
+          configured: true,
+          txHash: null,
+          medThreshold: quorum,
+          highThreshold: quorum,
+          signerCount: desiredPubs.length,
+        };
+      }
+
+      const tx = builder.setTimeout(60).build();
+      tx.sign(vaultKp);
+
+      const masterSigner = account.signers.find(
+        (s) => s.key === vaultKp.publicKey(),
+      );
+      let accumulatedWeight = masterSigner?.weight ?? 1;
+      const requiredWeight = Math.max(1, curMed, curHigh);
+
+      // Co-sign with only as many existing user signers as required to meet current thresholds
+      if (existingSignerKeys.size > 0 && accumulatedWeight < requiredWeight) {
+        const signerRows = await this.prisma.custodialKey.findMany({
+          where: {
+            ownerType: 'USER',
+            stellarPublicKey: { in: Array.from(existingSignerKeys) },
+          },
+        });
+        for (const sr of signerRows) {
+          if (accumulatedWeight >= requiredWeight) break;
+          const kp = this.kmsService.decryptToKeypair({
+            encryptedSecretKey: sr.encryptedSecretKey,
+            encryptedDek: sr.encryptedDek,
+            iv: sr.iv,
+            authTag: sr.authTag,
+          });
+          tx.sign(kp);
+          const w = account.signers.find((s) => s.key === kp.publicKey())?.weight ?? 1;
+          accumulatedWeight += w;
+        }
+      }
+
+      const res = await horizon.submitTransaction(tx);
+      await this.prisma.custodialKey.updateMany({
+        where: { stellarPublicKey: vaultKp.publicKey() },
+        data: { isFundedTestnet: true, trustlineConfigured: true },
+      });
+
+      this.logger.info('STELLAR_MULTISIG_SYNCED', {
+        vaultId,
+        txHash: res.hash,
+        quorum,
+        signerCount: desiredPubs.length,
+      });
+
+      return {
+        configured: true,
+        txHash: res.hash,
+        medThreshold: quorum,
+        highThreshold: quorum,
+        signerCount: desiredPubs.length,
+      };
+    } catch (err) {
+      const horizonExtras = (err as { response?: { data?: { extras?: unknown } } })?.response?.data?.extras;
+      const baseMsg = err instanceof Error ? err.message : 'Horizon multisig sync failed';
+      const msg = horizonExtras ? `${baseMsg} (${JSON.stringify(horizonExtras)})` : baseMsg;
+      this.logger.warn('STELLAR_MULTISIG_SYNC_FAILED', {
+        vaultId,
+        error: msg,
+        quorum,
+        signerCount: desiredPubs.length,
+      });
+      return {
+        configured: false,
+        txHash: null,
+        medThreshold: quorum,
+        highThreshold: quorum,
+        signerCount: desiredPubs.length,
+        errorMessage: msg,
+      };
+    }
+  }
+
+  async getVaultMultisigStatus(stellarVaultPublicKey: string): Promise<{
+    funded: boolean;
+    fvndTrustlineConfigured: boolean;
+    multisigEnforced: boolean;
+    thresholds: { low: number; med: number; high: number } | null;
+    signers: Array<{ key: string; weight: number; type: string; isVaultMaster: boolean }>;
+  }> {
+    if (!stellarVaultPublicKey || !stellarVaultPublicKey.startsWith('G')) {
+      return {
+        funded: false,
+        fvndTrustlineConfigured: false,
+        multisigEnforced: false,
+        thresholds: null,
+        signers: [],
+      };
+    }
+    try {
+      const horizon = new Horizon.Server(this.horizonUrl);
+      const acc = await horizon.loadAccount(stellarVaultPublicKey);
+      const hasTrust = Boolean(
+        this.issuerPublicKey &&
+          acc.balances.some(
+            (b) =>
+              'asset_code' in b &&
+              b.asset_code === this.assetCode &&
+              b.asset_issuer === this.issuerPublicKey,
+          ),
+      );
+      return {
+        funded: true,
+        fvndTrustlineConfigured: hasTrust,
+        multisigEnforced: acc.thresholds.med_threshold >= 2 && acc.thresholds.high_threshold >= 2,
+        thresholds: {
+          low: acc.thresholds.low_threshold,
+          med: acc.thresholds.med_threshold,
+          high: acc.thresholds.high_threshold,
+        },
+        signers: acc.signers.map((s) => ({
+          key: s.key,
+          weight: s.weight,
+          type: s.type,
+          isVaultMaster: s.key === stellarVaultPublicKey,
+        })),
+      };
+    } catch {
+      return {
+        funded: false,
+        fvndTrustlineConfigured: false,
+        multisigEnforced: false,
+        thresholds: null,
+        signers: [],
+      };
+    }
   }
 
   private async fetchTransactionStatusJsonRpc(txHash: string): Promise<{

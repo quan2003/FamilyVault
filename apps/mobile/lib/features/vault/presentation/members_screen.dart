@@ -10,7 +10,9 @@ import '../../../core/theme/fv_spacing.dart';
 import '../../../core/theme/fv_typography.dart';
 import '../../../core/widgets/fv_buttons.dart';
 import '../../../core/widgets/fv_callout_box.dart';
+import '../../../core/widgets/fv_reauth_dialog.dart';
 import '../../../core/widgets/fv_state_view.dart';
+import '../../governance/data/governance_repository.dart';
 import '../data/vault_repository.dart';
 import '../domain/vault_models.dart';
 import 'vault_provider.dart';
@@ -92,7 +94,7 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
                       backgroundColor: FvColors.warningSoft,
                       borderColor: FvColors.warning,
                       iconColor: FvColors.warning,
-                      message: 'Lưu ý khi người đóng góp chính rời quỹ: Cả nhà cần thống nhất người thay thế (đồng thuận 100% ở Phase 3) trước khi bàn giao.',
+                      message: 'Lưu ý: Mọi thay đổi phân quyền hoặc bàn giao người đóng góp chính đều cần đề xuất và đạt đồng thuận 100% thành viên có quyền phê duyệt còn lại.',
                     ),
                     const SizedBox(height: 14),
                     ..._members.map(
@@ -146,15 +148,8 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
                                     Icons.more_vert,
                                     color: FvColors.textSecondary,
                                   ),
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Thay đổi quyền yêu cầu đề xuất đồng thuận 100% (mở khóa ở Phase 3).',
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                  tooltip: 'Đề xuất đổi quyền',
+                                  onPressed: () => _openEditPermissionsSheet(m),
                                 ),
                               ],
                             ),
@@ -261,12 +256,133 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
                           extra: {'vaultName': summary?.vaultName},
                         ),
                       ),
+                    const SizedBox(height: 10),
+                    FvSecondaryButton(
+                      label: 'Rời quỹ / Bàn giao Người đóng góp chính',
+                      icon: Icons.exit_to_app,
+                      onPressed: () =>
+                          context.push('/vault/${widget.vaultId}/leave'),
+                    ),
                     const SizedBox(height: 16),
                   ],
                 ),
               ),
       ),
     );
+  }
+
+  Future<void> _openEditPermissionsSheet(VaultMemberItem m) async {
+    var canContrib = m.canContribute;
+    var canReq = m.canRequestSpend;
+    var canApprove = m.canApprove;
+    var canEmerg = m.canEmergencySpend;
+    var canManage = m.canManageMembers;
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: FvColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Đề xuất đổi quyền: ${m.fullName}',
+                style: FvTypography.h2SectionTitle,
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Yêu cầu 100% người có quyền phê duyệt còn lại đồng ý (OD-07).',
+                style: FvTypography.bodySecondary,
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                title: const Text('Quyền đóng góp vào quỹ'),
+                value: canContrib,
+                onChanged: (v) => setModal(() => canContrib = v),
+              ),
+              SwitchListTile(
+                title: const Text('Quyền gửi yêu cầu chi tiêu'),
+                value: canReq,
+                onChanged: (v) => setModal(() => canReq = v),
+              ),
+              SwitchListTile(
+                title: const Text('Quyền phê duyệt giao dịch'),
+                value: canApprove,
+                onChanged: (v) => setModal(() => canApprove = v),
+              ),
+              SwitchListTile(
+                title: const Text('Quyền chi tiêu khẩn cấp'),
+                value: canEmerg,
+                onChanged: (v) => setModal(() => canEmerg = v),
+              ),
+              SwitchListTile(
+                title: const Text('Quyền mời / quản lý thành viên'),
+                value: canManage,
+                onChanged: (v) => setModal(() => canManage = v),
+              ),
+              const SizedBox(height: 12),
+              FvPrimaryButton(
+                label: 'Gửi đề xuất đồng thuận 100%',
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final reauth = await showPasswordReauthDialog(
+      context,
+      ref,
+      actionDescription:
+          'Xác nhận mật khẩu để gửi đề xuất thay đổi quyền thành viên.',
+    );
+    if (reauth == null || !mounted) return;
+    try {
+      await ref
+          .read(governanceRepositoryProvider)
+          .proposeRuleChange(
+            vaultId: widget.vaultId,
+            proposalType: 'UPDATE_PERMISSIONS',
+            summaryText: 'Cập nhật phân quyền của ${m.fullName}',
+            proposedPayload: {
+              'targetUserId': m.userId,
+              'canContribute': canContrib,
+              'canRequestSpend': canReq,
+              'canApprove': canApprove,
+              'canEmergencySpend': canEmerg,
+              'canManageMembers': canManage,
+            },
+            reauthToken: reauth,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Đã gửi đề xuất thay đổi phân quyền lên Stellar Testnet.',
+            ),
+          ),
+        );
+        context.push('/vault/${widget.vaultId}/rules');
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 }
 

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module';
+import { applyRuleProposalInTx } from '../../common/finance/rule-applier';
 import { AuditService } from '../audit/audit.service';
+import { PrismaService } from '../prisma/prisma.module';
 import { BlockchainService } from './blockchain.service';
 
 @Injectable()
@@ -31,10 +32,10 @@ export class ReconciliationService {
       take: 30,
     });
 
-    const onChainState = await this.blockchainService.simulateVaultStateRead(
-      vaultId,
-      vault.sorobanContractId,
-    );
+    const [onChainState, multisig] = await Promise.all([
+      this.blockchainService.simulateVaultStateRead(vaultId, vault.sorobanContractId),
+      this.blockchainService.getVaultMultisigStatus(vault.stellarVaultPublicKey),
+    ]);
     const onChainTotalVnd = onChainState.onChainTotalVnd;
 
     const isMatched =
@@ -43,6 +44,13 @@ export class ReconciliationService {
           (onChainState.contractFvndBalanceBaseUnits === null ||
             onChainState.contractFvndBalanceBaseUnits >= onChainTotalVnd * 10_000_000n)
         : false;
+
+    const pendingQueueCount = await this.prisma.blockchainRecord.count({
+      where: {
+        vaultId,
+        syncStatus: { in: ['SUBMITTING', 'PENDING_CONFIRMATION', 'RECONCILIATION_REQUIRED'] },
+      },
+    });
 
     return {
       ...this.blockchainService.getPublicNetworkConfig(),
@@ -60,6 +68,8 @@ export class ReconciliationService {
           : null,
       reconciliationMatched: isMatched,
       onChainReadError: onChainState.error ?? null,
+      multisig,
+      pendingQueueCount,
       records: records.map((r) => ({
         id: r.id,
         referenceType: r.referenceType,
@@ -96,6 +106,7 @@ export class ReconciliationService {
     });
 
     const results: Array<{ recordId: string; txHash: string; newStatus: string }> = [];
+    const syncMultisigVaults = new Set<string>();
 
     for (const rec of pendingRecords) {
       if (!rec.txHash) continue;
@@ -217,6 +228,22 @@ export class ReconciliationService {
                 data: { status: 'CONFIRMED' },
               });
             }
+          } else if (rec.referenceType === 'RULE_EXECUTION') {
+            const appliedRes = await applyRuleProposalInTx({
+              tx,
+              vaultId,
+              proposalId: rec.referenceId,
+              actorUserId: actorUserId ?? null,
+              txHash: rec.txHash,
+              auditService: this.auditService,
+            });
+            if (appliedRes.shouldSyncMultisig) {
+              // Deferred outside DB transaction
+              syncMultisigVaults.add(vaultId);
+            }
+          } else if (rec.referenceType === 'VAULT_INIT') {
+            // Confirm vault record if created
+            await tx.familyVault.findUnique({ where: { id: vaultId } });
           }
 
           await tx.blockchainRecord.update({
@@ -270,6 +297,11 @@ export class ReconciliationService {
               where: { id: rec.referenceId, executionStatus: { not: 'CONFIRMED' } },
               data: { executionStatus: 'FAILED' },
             });
+          } else if (rec.referenceType === 'RULE_EXECUTION') {
+            await tx.ruleChangeProposal.updateMany({
+              where: { id: rec.referenceId, executionStatus: { not: 'CONFIRMED' } },
+              data: { executionStatus: 'FAILED' },
+            });
           }
 
           if (rec.transactionId) {
@@ -289,10 +321,179 @@ export class ReconciliationService {
       }
     }
 
+    for (const vId of syncMultisigVaults) {
+      try {
+        await this.blockchainService.configureVaultMultisigOnChain(vId);
+      } catch {
+        // Best-effort multisig sync after rule recovery
+      }
+    }
+
     return {
       processedCount: pendingRecords.length,
       results,
     };
+  }
+
+  /**
+   * Automatically settles overdue 24h PENDING proposals (Spends, FundTransfers, RuleProposals)
+   * on Soroban + PostgreSQL and releases lockedPendingVnd without EVER auto-approving.
+   */
+  async settleExpiredProposalsForVault(vaultId: string): Promise<{
+    expiredSpends: number;
+    expiredTransfers: number;
+    expiredRules: number;
+  }> {
+    const now = new Date();
+    let expiredSpends = 0;
+    let expiredTransfers = 0;
+    let expiredRules = 0;
+
+    // 1. Overdue SpendRequests
+    const overdueSpends = await this.prisma.spendRequest.findMany({
+      where: { vaultId, status: 'PENDING_APPROVAL', expiresAt: { lte: now } },
+      include: { vault: true },
+    });
+    for (const req of overdueSpends) {
+      if (
+        req.vault.backingType === 'ONCHAIN_FVND_BACKED' &&
+        req.vault.sorobanContractId.startsWith('C')
+      ) {
+        try {
+          await this.blockchainService.expireExpenseOnChain({
+            contractId: req.vault.sorobanContractId,
+            vaultId,
+            requestId: req.id,
+          });
+        } catch {
+          // Proceed with DB reservation release
+        }
+      }
+      const settled = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM spend_requests WHERE id = ${req.id}::uuid FOR UPDATE`;
+        const cur = await tx.spendRequest.findUnique({ where: { id: req.id } });
+        if (!cur || cur.status !== 'PENDING_APPROVAL') return false;
+        if (cur.executionStatus === 'RESERVED') {
+          await tx.$queryRaw`SELECT id FROM sub_funds WHERE id = ${cur.subFundId}::uuid FOR UPDATE`;
+          await tx.subFund.update({
+            where: { id: cur.subFundId },
+            data: { lockedPendingVnd: { decrement: cur.amountVnd } },
+          });
+        }
+        await tx.spendRequest.update({
+          where: { id: cur.id },
+          data: { status: 'EXPIRED', executionStatus: 'NOT_STARTED', resolvedAt: new Date() },
+        });
+        await tx.transaction.updateMany({
+          where: { referenceType: 'SPEND_REQUEST', referenceId: cur.id },
+          data: { status: 'EXPIRED' },
+        });
+        await this.auditService.log(
+          {
+            vaultId,
+            action: 'SPEND_REQUEST_EXPIRED',
+            entityType: 'SPEND_REQUEST',
+            entityId: cur.id,
+          },
+          tx,
+        );
+        return true;
+      });
+      if (settled) expiredSpends += 1;
+    }
+
+    // 2. Overdue FundTransfers
+    const overdueTransfers = await this.prisma.fundTransfer.findMany({
+      where: { vaultId, status: 'PENDING_APPROVAL', expiresAt: { lte: now } },
+      include: { vault: true },
+    });
+    for (const xfer of overdueTransfers) {
+      if (
+        xfer.vault.backingType === 'ONCHAIN_FVND_BACKED' &&
+        xfer.vault.sorobanContractId.startsWith('C')
+      ) {
+        try {
+          await this.blockchainService.expireFundTransferOnChain({
+            contractId: xfer.vault.sorobanContractId,
+            vaultId,
+            transferId: xfer.id,
+          });
+        } catch {
+          // Proceed with DB lock release
+        }
+      }
+      const settled = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM fund_transfers WHERE id = ${xfer.id}::uuid FOR UPDATE`;
+        const cur = await tx.fundTransfer.findUnique({ where: { id: xfer.id } });
+        if (!cur || cur.status !== 'PENDING_APPROVAL') return false;
+        if (cur.executionStatus === 'RESERVED') {
+          await tx.$queryRaw`SELECT id FROM sub_funds WHERE id = ${cur.fromSubFundId}::uuid FOR UPDATE`;
+          await tx.subFund.update({
+            where: { id: cur.fromSubFundId },
+            data: { lockedPendingVnd: { decrement: cur.amountVnd } },
+          });
+        }
+        await tx.fundTransfer.update({
+          where: { id: cur.id },
+          data: { status: 'EXPIRED', executionStatus: 'NOT_STARTED', resolvedAt: new Date() },
+        });
+        await this.auditService.log(
+          {
+            vaultId,
+            action: 'FUND_TRANSFER_EXPIRED',
+            entityType: 'FUND_TRANSFER',
+            entityId: cur.id,
+          },
+          tx,
+        );
+        return true;
+      });
+      if (settled) expiredTransfers += 1;
+    }
+
+    // 3. Overdue RuleChangeProposals
+    const overdueRules = await this.prisma.ruleChangeProposal.findMany({
+      where: { vaultId, status: 'PENDING', expiresAt: { lte: now } },
+      include: { vault: true },
+    });
+    for (const prop of overdueRules) {
+      if (
+        prop.vault.backingType === 'ONCHAIN_FVND_BACKED' &&
+        prop.vault.sorobanContractId.startsWith('C')
+      ) {
+        try {
+          await this.blockchainService.expireRuleUpdateOnChain({
+            contractId: prop.vault.sorobanContractId,
+            vaultId,
+            proposalId: prop.id,
+          });
+        } catch {
+          // Proceed with DB update
+        }
+      }
+      const settled = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM rule_change_proposals WHERE id = ${prop.id}::uuid FOR UPDATE`;
+        const cur = await tx.ruleChangeProposal.findUnique({ where: { id: prop.id } });
+        if (!cur || cur.status !== 'PENDING') return false;
+        await tx.ruleChangeProposal.update({
+          where: { id: cur.id },
+          data: { status: 'EXPIRED', executionStatus: 'NOT_STARTED', resolvedAt: new Date() },
+        });
+        await this.auditService.log(
+          {
+            vaultId,
+            action: 'RULE_PROPOSAL_EXPIRED',
+            entityType: 'RULE_CHANGE_PROPOSAL',
+            entityId: cur.id,
+          },
+          tx,
+        );
+        return true;
+      });
+      if (settled) expiredRules += 1;
+    }
+
+    return { expiredSpends, expiredTransfers, expiredRules };
   }
 }
 

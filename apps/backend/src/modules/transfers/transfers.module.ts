@@ -28,6 +28,7 @@ import { CurrentUser, JwtUserPayload } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BlockchainModule } from '../blockchain/blockchain.module';
 import { BlockchainService } from '../blockchain/blockchain.service';
+import { ReconciliationService } from '../blockchain/reconciliation.service';
 import { NotificationsModule, NotificationsService } from '../notifications/notifications.module';
 import { PrismaService } from '../prisma/prisma.module';
 
@@ -67,6 +68,7 @@ export class TransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly blockchainService: BlockchainService,
+    private readonly reconciliationService: ReconciliationService,
     private readonly notificationsService: NotificationsService,
     private readonly auditService: AuditService,
   ) {}
@@ -316,6 +318,7 @@ export class TransfersService {
   }
 
   async listTransfers(vaultId: string) {
+    await this.reconciliationService.settleExpiredProposalsForVault(vaultId);
     const items = await this.prisma.fundTransfer.findMany({
       where: { vaultId },
       orderBy: { createdAt: 'desc' },
@@ -361,6 +364,7 @@ export class TransfersService {
     decision: VoteDecision,
     dto: VoteTransferDto,
   ) {
+    await this.reconciliationService.settleExpiredProposalsForVault(vaultId);
     const [xfer, voterMember, voterKey] = await Promise.all([
       this.prisma.fundTransfer.findUnique({
         where: { id: transferId },
@@ -389,6 +393,13 @@ export class TransfersService {
     }
     if (xfer.votes.some((v) => v.voterUserId === userId)) {
       throw new ConflictException({ code: 'DUPLICATE_VOTE', message: 'Bạn đã bỏ phiếu cho đề xuất này.' });
+    }
+    const eligibleSnapshotCheck = (xfer.eligibleApproverIdsSnapshot as string[]) ?? [];
+    if (!eligibleSnapshotCheck.includes(userId)) {
+      throw new ForbiddenException({
+        code: 'NOT_IN_ELIGIBLE_SNAPSHOT',
+        message: 'Bạn không nằm trong danh sách người duyệt hợp lệ tại thời điểm đề xuất.',
+      });
     }
 
     const chainVote = await this.blockchainService.voteFundTransferOnChain({
@@ -577,6 +588,62 @@ export class TransfersService {
     return this.getTransferDetail(vaultId, transferId);
   }
 
+  async cancelTransfer(userId: string, vaultId: string, transferId: string) {
+    const [xfer, callerKey] = await Promise.all([
+      this.prisma.fundTransfer.findUnique({ where: { id: transferId }, include: { vault: true } }),
+      this.prisma.custodialKey.findUnique({
+        where: { ownerType_ownerId: { ownerType: 'USER', ownerId: userId } },
+      }),
+    ]);
+    if (!xfer || xfer.vaultId !== vaultId) {
+      throw new NotFoundException({ code: 'TRANSFER_NOT_FOUND', message: 'Không tìm thấy yêu cầu điều chuyển.' });
+    }
+    if (xfer.requesterUserId !== userId) {
+      throw new ForbiddenException({ code: 'CANCEL_FORBIDDEN', message: 'Chỉ người tạo mới có thể hủy đề xuất.' });
+    }
+    if (xfer.status !== 'PENDING_APPROVAL') {
+      throw new BadRequestException({ code: 'TRANSFER_NOT_PENDING', message: 'Chỉ hủy được đề xuất đang chờ duyệt.' });
+    }
+
+    if (callerKey && xfer.vault.backingType === 'ONCHAIN_FVND_BACKED') {
+      await this.blockchainService.cancelFundTransferOnChain({
+        contractId: xfer.vault.sorobanContractId,
+        vaultId,
+        transferId,
+        callerUserId: userId,
+        callerPublicKey: callerKey.stellarPublicKey,
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM fund_transfers WHERE id = ${transferId}::uuid FOR UPDATE`;
+      const cur = await tx.fundTransfer.findUnique({ where: { id: transferId } });
+      if (!cur || cur.status !== 'PENDING_APPROVAL') return;
+      if (cur.executionStatus === 'RESERVED') {
+        await tx.$queryRaw`SELECT id FROM sub_funds WHERE id = ${cur.fromSubFundId}::uuid FOR UPDATE`;
+        await tx.subFund.update({
+          where: { id: cur.fromSubFundId },
+          data: { lockedPendingVnd: { decrement: cur.amountVnd } },
+        });
+      }
+      await tx.fundTransfer.update({
+        where: { id: transferId },
+        data: { status: 'CANCELLED', executionStatus: 'NOT_STARTED', resolvedAt: new Date() },
+      });
+      await this.auditService.log(
+        {
+          vaultId,
+          actorUserId: userId,
+          action: 'FUND_TRANSFER_CANCELLED',
+          entityType: 'FUND_TRANSFER',
+          entityId: transferId,
+        },
+        tx,
+      );
+    });
+    return this.getTransferDetail(vaultId, transferId);
+  }
+
   private formatTransfer(t: {
     id: string;
     vaultId: string;
@@ -672,6 +739,16 @@ export class TransfersController {
     @Body() dto: VoteTransferDto,
   ) {
     return this.transfersService.rejectTransfer(user.sub, vaultId, transferId, dto);
+  }
+
+  @Post(':transferId/cancel')
+  @ApiOperation({ summary: 'Cancel pending internal fund transfer by requester' })
+  cancel(
+    @CurrentUser() user: JwtUserPayload,
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Param('transferId', ParseUUIDPipe) transferId: string,
+  ) {
+    return this.transfersService.cancelTransfer(user.sub, vaultId, transferId);
   }
 }
 
