@@ -287,4 +287,90 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get leaveVaultTitle => 'Rời quỹ & Bàn giao vai trò';
+
+  @override
+  String get profileTitle => 'Hồ sơ cá nhân';
+
+  @override
+  String get profileFullNameLabel => 'Họ và tên';
+
+  @override
+  String get profilePhoneOptionalLabel => 'Số điện thoại liên hệ (tùy chọn)';
+
+  @override
+  String get profileSaveBtn => 'Lưu thay đổi hồ sơ';
+
+  @override
+  String get profileSecurityBtn => 'Bảo mật, Phiên & Mã khôi phục';
+
+  @override
+  String get elderFontTitle => 'Chế độ chữ lớn cho người lớn tuổi';
+
+  @override
+  String get elderFontSubtitle => 'Phóng to chữ 1.2x dễ đọc hơn';
+
+  @override
+  String get homeTotalAssetsLabel => 'Tổng tài sản quỹ gia đình';
+
+  @override
+  String get homeAvailableLabel => 'Khả dụng';
+
+  @override
+  String get homePendingLabel => 'Đang chờ';
+
+  @override
+  String get homeContributeBtn => 'Đóng góp';
+
+  @override
+  String get homeSpendBtn => 'Gửi yêu cầu chi';
+
+  @override
+  String get homeSubFundsTitle => 'Các quỹ của nhà';
+
+  @override
+  String get homeQuickHealthcare => 'Chợ Y tế';
+
+  @override
+  String get homeQuickReports => 'Báo cáo';
+
+  @override
+  String get homeQuickTransfers => 'Điều chuyển';
+
+  @override
+  String get homeQuickOrders => 'Đơn y tế';
+
+  @override
+  String get marketplaceTitle => 'Chợ Chăm sóc Sức khỏe';
+
+  @override
+  String get marketplaceSubtitle =>
+      'Thiết bị y tế & chăm sóc người thân (Thanh toán FVND Testnet)';
+
+  @override
+  String get marketplaceSearchHint => 'Tìm máy đo huyết áp, sữa dinh dưỡng...';
+
+  @override
+  String get marketplaceAddToCart => 'Thêm vào giỏ';
+
+  @override
+  String get marketplaceCartTitle => 'Giỏ hàng Y tế';
+
+  @override
+  String get marketplaceOrdersTitle => 'Đơn hàng Chăm sóc Sức khỏe';
+
+  @override
+  String get marketplaceCheckoutBtn => 'Gửi yêu cầu mua sắm';
+
+  @override
+  String get marketplaceEmptyCatalog => 'Không tìm thấy sản phẩm y tế phù hợp.';
+
+  @override
+  String get marketplaceEmptyCart => 'Giỏ hàng chăm sóc sức khỏe đang trống.';
+
+  @override
+  String get marketplaceEmptyOrders =>
+      'Chưa có đơn hàng y tế nào trong quỹ này.';
+
+  @override
+  String get reportsMonthlyChartTitle => 'Biểu đồ Thu - Chi theo tháng';
 }

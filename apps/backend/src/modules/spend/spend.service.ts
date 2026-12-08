@@ -662,6 +662,10 @@ export class SpendService {
           where: { referenceType: 'SPEND_REQUEST', referenceId: current.id },
           data: { status: 'EXPIRED' },
         });
+        await tx.marketplaceOrder?.updateMany({
+          where: { spendRequestId: current.id, status: 'PENDING_APPROVAL' },
+          data: { status: 'EXPIRED' },
+        });
         await this.auditService.log(
           {
             vaultId,
@@ -992,6 +996,10 @@ export class SpendService {
           where: { referenceType: 'SPEND_REQUEST', referenceId: requestId },
           data: { status: 'REJECTED' },
         });
+        await tx.marketplaceOrder?.updateMany({
+          where: { spendRequestId: requestId, status: 'PENDING_APPROVAL' },
+          data: { status: 'REJECTED' },
+        });
       }
 
       const updatedReq = await tx.spendRequest.update({
@@ -1175,6 +1183,11 @@ export class SpendService {
             },
           });
 
+          await tx.marketplaceOrder?.updateMany({
+            where: { spendRequestId: requestId, status: 'PENDING_APPROVAL' },
+            data: { status: 'PAID_FVND_TESTNET', stellarTxHash: chainExec.txHash },
+          });
+
           await this.notificationsService.notifyVaultMembers(
             vaultId,
             {
@@ -1315,6 +1328,10 @@ export class SpendService {
       });
       await tx.transaction.updateMany({
         where: { referenceType: 'SPEND_REQUEST', referenceId: requestId },
+        data: { status: 'CANCELLED' },
+      });
+      await tx.marketplaceOrder?.updateMany({
+        where: { spendRequestId: requestId, status: 'PENDING_APPROVAL' },
         data: { status: 'CANCELLED' },
       });
       await this.auditService.log(

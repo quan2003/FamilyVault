@@ -13,6 +13,7 @@ import '../features/auth/presentation/splash_screen.dart';
 import '../features/blockchain/presentation/blockchain_verification_screen.dart';
 import '../features/contribution/presentation/contribute_flow_screens.dart';
 import '../features/governance/presentation/family_rules_screen.dart';
+import '../features/marketplace/presentation/marketplace_screens.dart';
 import '../features/notifications/presentation/notifications_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/reports/presentation/financial_report_screen.dart';
@@ -188,6 +189,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/vault/:vaultId/audit-logs',
         builder: (context, state) =>
             AuditLogsScreen(vaultId: state.pathParameters['vaultId']!),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/marketplace',
+        builder: (context, state) =>
+            HealthcareCatalogScreen(vaultId: state.pathParameters['vaultId']!),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/cart',
+        builder: (context, state) =>
+            HealthcareCartScreen(vaultId: state.pathParameters['vaultId']!),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/orders',
+        builder: (context, state) =>
+            HealthcareOrdersScreen(vaultId: state.pathParameters['vaultId']!),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

@@ -25,7 +25,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtUserPayload): Promise<JwtUserPayload> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, status: true, phoneNumber: true, email: true },
+      select: { id: true, status: true, phoneNumber: true, email: true, systemRole: true },
     });
 
     if (!user || user.status !== 'ACTIVE') {
@@ -39,6 +39,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       sub: user.id,
       phoneNumber: user.phoneNumber,
       email: user.email,
+      systemRole: user.systemRole,
     };
   }
 }

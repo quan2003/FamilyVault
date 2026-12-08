@@ -348,7 +348,130 @@ async function main() {
     }
   }
 
-  console.log(`Seeded FamilyVault synthetic demo data: Vault="${vault.name}" (${vault.id}), Users=${usersSpec.length}`);
+  // 9. Phase 6: Synthetic Healthcare Partners & Elder-care Products (idempotent)
+  const partnerMed = await prisma.healthcarePartner.upsert({
+    where: { code: 'PAR-ANTAM-MED' },
+    update: {},
+    create: {
+      code: 'PAR-ANTAM-MED',
+      name: 'Trung tâm Thiết bị Y tế An Tâm (Mô phỏng)',
+      description: 'Thiết bị đo huyết áp, đường huyết & chăm sóc sức khỏe tại nhà chuẩn y khoa.',
+      city: 'TP. Hồ Chí Minh',
+      isVerified: true,
+      status: 'ACTIVE',
+    },
+  });
+  const partnerNutri = await prisma.healthcarePartner.upsert({
+    where: { code: 'PAR-PHUCAN-NUTRI' },
+    update: {},
+    create: {
+      code: 'PAR-PHUCAN-NUTRI',
+      name: 'Viện Dinh dưỡng Cao niên Phúc An (Mô phỏng)',
+      description: 'Sữa chuyên biệt, thực phẩm bổ sung xương khớp & tim mạch cho người lớn tuổi.',
+      city: 'Hà Nội',
+      isVerified: true,
+      status: 'ACTIVE',
+    },
+  });
+  const partnerCare = await prisma.healthcarePartner.upsert({
+    where: { code: 'PAR-VANTHO-CARE' },
+    update: {},
+    create: {
+      code: 'PAR-VANTHO-CARE',
+      name: 'Dịch vụ Chăm sóc & Tầm soát Vạn Thọ (Mô phỏng)',
+      description: 'Điều dưỡng tại nhà, khám tổng quát định kỳ & tư vấn bác sĩ từ xa.',
+      city: 'Đà Nẵng',
+      isVerified: true,
+      status: 'ACTIVE',
+    },
+  });
+
+  const productsSpec = [
+    {
+      sku: 'HC-BP-OMRON-01',
+      partnerId: partnerMed.id,
+      name: 'Máy đo huyết áp bắp tay tự động màn hình lớn',
+      description: 'Chữ số to dễ đọc, báo nhịp tim bất thường và lưu 60 lần đo cho người cao tuổi.',
+      category: 'MEDICAL_DEVICE' as const,
+      priceVnd: 1_450_000n,
+      stockQty: 40,
+      elderFriendlyNote: 'Màn hình LCD lớn, nút bấm đơn 1 chạm dành cho ông bà.',
+    },
+    {
+      sku: 'HC-GLUCO-02',
+      partnerId: partnerMed.id,
+      name: 'Bộ máy đo đường huyết kèm 50 que thử',
+      description: 'Cho kết quả trong 5 giây, đầu kim êm nhẹ không gây đau.',
+      category: 'MEDICAL_DEVICE' as const,
+      priceVnd: 450_000n,
+      stockQty: 60,
+      elderFriendlyNote: 'Giá trong hạn mức tự duyệt nhanh (≤ 500.000đ).',
+    },
+    {
+      sku: 'HC-NUTRI-ENSURE-03',
+      partnerId: partnerNutri.id,
+      name: 'Hộp dinh dưỡng cao niên Canxi & Tim mạch (850g)',
+      description: 'Bổ sung HMB, Vitamin D3 và chất xơ hòa tan hỗ trợ cơ xương khớp người lớn tuổi.',
+      category: 'NUTRITION' as const,
+      priceVnd: 890_000n,
+      stockQty: 80,
+      elderFriendlyNote: 'Vị ít ngọt, dễ tiêu hóa dùng mỗi sáng.',
+    },
+    {
+      sku: 'HC-TELE-DOC-04',
+      partnerId: partnerCare.id,
+      name: 'Gói tư vấn Bác sĩ Lão khoa trực tuyến (1 lượt)',
+      description: 'Video call 30 phút với bác sĩ chuyên khoa theo dõi đơn thuốc định kỳ.',
+      category: 'TELEHEALTH' as const,
+      priceVnd: 350_000n,
+      stockQty: 120,
+      elderFriendlyNote: 'Có con cháu ở xa tham gia nghe tư vấn cùng lúc.',
+    },
+    {
+      sku: 'HC-CHECKUP-05',
+      partnerId: partnerCare.id,
+      name: 'Gói tầm soát Tim mạch & Xét nghiệm tổng quát tại nhà',
+      description: 'Điều dưỡng đến lấy mẫu tận nhà, trả kết quả điện tử trong 24 giờ.',
+      category: 'CHECKUP' as const,
+      priceVnd: 2_650_000n,
+      stockQty: 25,
+      elderFriendlyNote: 'Không cần di chuyển xếp hàng tại bệnh viện.',
+    },
+    {
+      sku: 'HC-BED-CARE-06',
+      partnerId: partnerCare.id,
+      name: 'Gói vật lý trị liệu & phục hồi chức năng (5 buổi)',
+      description: 'Kỹ thuật viên đến tận nhà hỗ trợ vận động khớp gối và cột sống.',
+      category: 'HOME_CARE' as const,
+      priceVnd: 5_200_000n,
+      stockQty: 15,
+      elderFriendlyNote: 'Trên 5.000.000đ: Cần đồng thuận 2/3 thành viên + Người đóng góp chính.',
+    },
+  ];
+  for (const prod of productsSpec) {
+    await prisma.healthcareProduct.upsert({
+      where: { sku: prod.sku },
+      update: { isActive: true, stockQty: prod.stockQty },
+      create: prod,
+    });
+  }
+
+  // 10. Phase 7: Synthetic System Admin Account (read-only financial telemetry & catalog management)
+  const adminUser = await prisma.user.upsert({
+    where: { email: 'admin.demo@familyvault.local' },
+    update: { systemRole: 'SYSTEM_ADMIN' },
+    create: {
+      fullName: 'Quản trị Hệ thống FamilyVault',
+      email: 'admin.demo@familyvault.local',
+      phoneNumber: '0900000099',
+      passwordHash: demoPasswordHash,
+      locationRegion: LocationRegion.VN,
+      systemRole: 'SYSTEM_ADMIN',
+    },
+  });
+  await ensureCustodialKey('USER', adminUser.id, masterKeyHex);
+
+  console.log(`Seeded FamilyVault synthetic demo data: Vault="${vault.name}" (${vault.id}), Users=${usersSpec.length}, Products=${productsSpec.length}`);
 }
 
 main()

@@ -625,6 +625,174 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Rời quỹ & Bàn giao vai trò'**
   String get leaveVaultTitle;
+
+  /// No description provided for @profileTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Hồ sơ cá nhân'**
+  String get profileTitle;
+
+  /// No description provided for @profileFullNameLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Họ và tên'**
+  String get profileFullNameLabel;
+
+  /// No description provided for @profilePhoneOptionalLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Số điện thoại liên hệ (tùy chọn)'**
+  String get profilePhoneOptionalLabel;
+
+  /// No description provided for @profileSaveBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Lưu thay đổi hồ sơ'**
+  String get profileSaveBtn;
+
+  /// No description provided for @profileSecurityBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bảo mật, Phiên & Mã khôi phục'**
+  String get profileSecurityBtn;
+
+  /// No description provided for @elderFontTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chế độ chữ lớn cho người lớn tuổi'**
+  String get elderFontTitle;
+
+  /// No description provided for @elderFontSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Phóng to chữ 1.2x dễ đọc hơn'**
+  String get elderFontSubtitle;
+
+  /// No description provided for @homeTotalAssetsLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tổng tài sản quỹ gia đình'**
+  String get homeTotalAssetsLabel;
+
+  /// No description provided for @homeAvailableLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Khả dụng'**
+  String get homeAvailableLabel;
+
+  /// No description provided for @homePendingLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang chờ'**
+  String get homePendingLabel;
+
+  /// No description provided for @homeContributeBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đóng góp'**
+  String get homeContributeBtn;
+
+  /// No description provided for @homeSpendBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Gửi yêu cầu chi'**
+  String get homeSpendBtn;
+
+  /// No description provided for @homeSubFundsTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Các quỹ của nhà'**
+  String get homeSubFundsTitle;
+
+  /// No description provided for @homeQuickHealthcare.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chợ Y tế'**
+  String get homeQuickHealthcare;
+
+  /// No description provided for @homeQuickReports.
+  ///
+  /// In vi, this message translates to:
+  /// **'Báo cáo'**
+  String get homeQuickReports;
+
+  /// No description provided for @homeQuickTransfers.
+  ///
+  /// In vi, this message translates to:
+  /// **'Điều chuyển'**
+  String get homeQuickTransfers;
+
+  /// No description provided for @homeQuickOrders.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đơn y tế'**
+  String get homeQuickOrders;
+
+  /// No description provided for @marketplaceTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chợ Chăm sóc Sức khỏe'**
+  String get marketplaceTitle;
+
+  /// No description provided for @marketplaceSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thiết bị y tế & chăm sóc người thân (Thanh toán FVND Testnet)'**
+  String get marketplaceSubtitle;
+
+  /// No description provided for @marketplaceSearchHint.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tìm máy đo huyết áp, sữa dinh dưỡng...'**
+  String get marketplaceSearchHint;
+
+  /// No description provided for @marketplaceAddToCart.
+  ///
+  /// In vi, this message translates to:
+  /// **'Thêm vào giỏ'**
+  String get marketplaceAddToCart;
+
+  /// No description provided for @marketplaceCartTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Giỏ hàng Y tế'**
+  String get marketplaceCartTitle;
+
+  /// No description provided for @marketplaceOrdersTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đơn hàng Chăm sóc Sức khỏe'**
+  String get marketplaceOrdersTitle;
+
+  /// No description provided for @marketplaceCheckoutBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Gửi yêu cầu mua sắm'**
+  String get marketplaceCheckoutBtn;
+
+  /// No description provided for @marketplaceEmptyCatalog.
+  ///
+  /// In vi, this message translates to:
+  /// **'Không tìm thấy sản phẩm y tế phù hợp.'**
+  String get marketplaceEmptyCatalog;
+
+  /// No description provided for @marketplaceEmptyCart.
+  ///
+  /// In vi, this message translates to:
+  /// **'Giỏ hàng chăm sóc sức khỏe đang trống.'**
+  String get marketplaceEmptyCart;
+
+  /// No description provided for @marketplaceEmptyOrders.
+  ///
+  /// In vi, this message translates to:
+  /// **'Chưa có đơn hàng y tế nào trong quỹ này.'**
+  String get marketplaceEmptyOrders;
+
+  /// No description provided for @reportsMonthlyChartTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Biểu đồ Thu - Chi theo tháng'**
+  String get reportsMonthlyChartTitle;
 }
 
 class _AppLocalizationsDelegate

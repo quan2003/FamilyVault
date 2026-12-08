@@ -13,8 +13,11 @@ async function bootstrap() {
   const appLogger = app.get(AppLoggerService);
 
   app.use(helmet());
+  const corsOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
   app.enableCors({
-    origin: process.env.NODE_ENV === 'production' ? false : true,
+    origin: process.env.NODE_ENV === 'production' ? (corsOrigins.length > 0 ? corsOrigins : false) : true,
     credentials: true,
   });
 

@@ -288,4 +288,92 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get leaveVaultTitle => 'Leave Vault & Handover';
+
+  @override
+  String get profileTitle => 'Personal Profile';
+
+  @override
+  String get profileFullNameLabel => 'Full Name';
+
+  @override
+  String get profilePhoneOptionalLabel => 'Contact Phone (Optional)';
+
+  @override
+  String get profileSaveBtn => 'Save Profile Changes';
+
+  @override
+  String get profileSecurityBtn => 'Security, Sessions & Recovery Codes';
+
+  @override
+  String get elderFontTitle => 'Elder-Friendly Large Font';
+
+  @override
+  String get elderFontSubtitle => 'Enlarge text 1.2x for comfortable reading';
+
+  @override
+  String get homeTotalAssetsLabel => 'Total Family Vault Assets';
+
+  @override
+  String get homeAvailableLabel => 'Available';
+
+  @override
+  String get homePendingLabel => 'Pending';
+
+  @override
+  String get homeContributeBtn => 'Contribute';
+
+  @override
+  String get homeSpendBtn => 'Request Spend';
+
+  @override
+  String get homeSubFundsTitle => 'Family Sub-Funds';
+
+  @override
+  String get homeQuickHealthcare => 'Healthcare';
+
+  @override
+  String get homeQuickReports => 'Reports';
+
+  @override
+  String get homeQuickTransfers => 'Transfer';
+
+  @override
+  String get homeQuickOrders => 'Orders';
+
+  @override
+  String get marketplaceTitle => 'Healthcare Marketplace';
+
+  @override
+  String get marketplaceSubtitle =>
+      'Elder care devices & services (FVND Testnet settlement)';
+
+  @override
+  String get marketplaceSearchHint =>
+      'Search blood pressure monitor, nutrition...';
+
+  @override
+  String get marketplaceAddToCart => 'Add to Cart';
+
+  @override
+  String get marketplaceCartTitle => 'Healthcare Cart';
+
+  @override
+  String get marketplaceOrdersTitle => 'Healthcare Orders';
+
+  @override
+  String get marketplaceCheckoutBtn => 'Submit Purchase Request';
+
+  @override
+  String get marketplaceEmptyCatalog =>
+      'No healthcare products match your filter.';
+
+  @override
+  String get marketplaceEmptyCart => 'Your healthcare cart is empty.';
+
+  @override
+  String get marketplaceEmptyOrders =>
+      'No healthcare orders placed in this vault yet.';
+
+  @override
+  String get reportsMonthlyChartTitle => 'Monthly Cashflow Chart';
 }

@@ -94,6 +94,7 @@ export class AuthService {
           locationRegion: true,
           elderLargeFont: true,
           status: true,
+          systemRole: true,
           createdAt: true,
         },
       });
@@ -234,6 +235,7 @@ export class AuthService {
         locationRegion: user.locationRegion,
         elderLargeFont: user.elderLargeFont,
         status: user.status,
+        systemRole: user.systemRole,
         stellarPublicKey: custodialKey?.stellarPublicKey ?? null,
         walletMode: 'CUSTODIAL_DEMO_TESTNET',
       },
@@ -298,6 +300,17 @@ export class AuthService {
       });
 
       if (shouldLock) {
+        await this.prisma.securityAlert?.create({
+          data: {
+            alertType: 'RECOVERY_BRUTE_FORCE',
+            severity: 'HIGH',
+            status: 'OPEN',
+            title: 'Phát hiện thử sai Recovery Code quá 5 lần',
+            description: `Tài khoản ${user.email} bị khóa khôi phục tạm thời 15 phút do nhập sai Recovery Code ${nextAttempts} lần liên tiếp.`,
+            userId: user.id,
+            metadataJson: { attempts: nextAttempts, ipAddress: meta.ipAddress ?? null },
+          },
+        });
         throw new HttpException(
           {
             code: 'RECOVERY_RATE_LIMITED',
@@ -606,6 +619,17 @@ export class AuthService {
         entityId: stored.userId,
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
+      });
+      await this.prisma.securityAlert?.create({
+        data: {
+          alertType: 'REFRESH_TOKEN_REUSE',
+          severity: 'CRITICAL',
+          status: 'OPEN',
+          title: 'Cảnh báo tái sử dụng Refresh Token đã thu hồi',
+          description: `Phát hiện hành vi dùng lại refresh token đã thu hồi cho tài khoản ${stored.user.email}. Hệ thống đã tự động thu hồi toàn bộ phiên đang hoạt động.`,
+          userId: stored.userId,
+          metadataJson: { ipAddress: meta.ipAddress ?? null, userAgent: meta.userAgent ?? null },
+        },
       });
       throw new UnauthorizedException({
         code: 'REFRESH_TOKEN_REUSED',

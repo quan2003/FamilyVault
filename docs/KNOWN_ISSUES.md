@@ -1,30 +1,31 @@
-# KNOWN ISSUES & PHASE 5 LIMITATIONS — FAMILYVAULT
+# KNOWN ISSUES & FINAL RELEASE BOUNDARIES (PHASE 6–9) — FAMILYVAULT
 
-> Tài liệu ghi nhận trung thực các hạng mục đã hoàn thiện ở Phase 5 cùng các giới hạn kỹ thuật còn tồn tại & phạm vi thuộc Phase 6–9.
-
----
-
-## 1. Các hạng mục đã hoàn tất trong Phase 5
-1. **Xuất Báo cáo Tài chính PDF & Excel (`.xlsx`) (`RESOLVED — API-RPT-02 / SCR-34`):**
-   - Backend (`TransactionsModule` + `report-export.helper.ts`) cung cấp endpoint `GET /api/v1/vaults/:vaultId/reports/export?format=pdf|xlsx&months=3` trả về file nhị phân `StreamableFile` có dữ liệu số nguyên VND, tỷ trọng thành viên, 5 quỹ và lịch sử kèm `txHash` & URL Stellar Testnet Explorer thật.
-   - Flutter (`FinancialReportScreen`) tải byte thực tế, lưu file tạm qua `path_provider` và mở Android System Share Sheet qua `share_plus`.
-2. **Mở khóa Sinh trắc học cục bộ (`RESOLVED — FR-AUTH-05`):**
-   - Đã cấu hình `FlutterFragmentActivity`, quyền `USE_BIOMETRIC`, `BiometricLockNotifier`, `BiometricLockScreen` và switch trong `ProfileScreen` (`SCR-25`). Trên thiết bị/emulator chưa đăng ký vân tay/Face ID, app từ chối bật khóa và hiển thị thông báo rõ ràng mà không gây crash hoặc lock người dùng.
-3. **Global Offline Banner & Chuyển ngữ `vi`/`en` (`RESOLVED — NFR-UX-02/03`):**
-   - `DioClient` cập nhật `networkOfflineProvider` cho banner cảnh báo toàn app; `localeProvider` chuyển ngữ live `vi`/`en` và lưu bền vững qua `FlutterSecureStorage`.
-4. **Kiểm toán Anti-Overflow Font Lớn (`1.35x` scale) (`RESOLVED — NFR-UX-01`):**
-   - Đã sửa layout chip lọc (`Wrap`) và nút xuất báo cáo (stack `Column`) trong `FinancialReportScreen`, xác nhận 0 lỗi `RenderFlex` overflow ở `390x844`, `textScaler: 1.35x`.
+> Tài liệu ghi nhận trung thực toàn bộ giới hạn kỹ thuật, phạm vi mô phỏng và các hạng mục chưa kiểm chứng trên phần cứng thực tế sau khi hoàn tất **Phase 6–9**.
 
 ---
 
-## 2. Giới hạn kỹ thuật hiện hành & Phạm vi chờ Phase 6+
-1. **i18n trên một số nhãn kế thừa Phase 2–3:**
-   - Khi chuyển sang English (`en`) trên Android Emulator (`10_profile_en.png`), toàn bộ widget Phase 5 (`BiometricLock`, `Language Switcher`, `Export Report`, Bottom Nav, Tiêu đề Reports/Audit/Leave) đã đổi sang tiếng Anh qua ARB (`app_en.arb`), nhưng một số chuỗi cố định ở các màn hình kế thừa từ Phase 2–3 (như tiêu đề `Hồ sơ cá nhân`, label `Họ và tên`, `Chế độ chữ lớn cho người lớn tuổi` trong `ProfileScreen`) vẫn giữ nguyên tiếng Việt và sẽ được chuẩn hóa nốt qua ARB ở Phase 8 Polish/QA.
-2. **Firebase Cloud Messaging (FCM) Push Notification:**
-   - Hệ thống thông báo in-app (`SCR-22`, `NotificationsModule`) hoạt động đầy đủ qua Backend API; FCM Push Notification chưa tích hợp do tránh phụ thuộc credentials/dịch vụ Google Firebase bên ngoài ở giai đoạn đồ án.
-3. **Biometric Enrollment trên Android API 35 Emulator mặc định:**
-   - Emulator AVD `FamilyVault_API35` mặc định chưa cài PIN/vân tay hệ thống nên khi bật switch sinh trắc học chỉ kiểm chứng được đường báo lỗi an toàn (`"Thiết bị chưa hỗ trợ hoặc chưa cài đặt vân tay/Face ID."`), riêng `BiometricLockScreen` đã được kiểm thử UI & fallback logout bằng widget test (`vi`/`en`).
-4. **Lệch đường dẫn SDK cục bộ & Gradle (`emulator-2`, `kotlin.incremental=false`):**
-   - Giữ nguyên cấu hình để không sửa toolchain nền tảng (`AGENTS.md`).
-5. **Phạm vi thuộc Phase 6–9:**
-   - Healthcare Marketplace (`SCR-31..33`, `FR-MKT-01..04`) ở Phase 6; Web Admin Next.js (`SCR-35`, `apps/admin`) ở Phase 7; Security Hardening / Penetration / Backup Rehearsal & Release APK ở Phase 8–9.
+## 1. Các giới hạn đã được giải quyết trong Phase 6–9
+1. **Healthcare Marketplace & Thanh toán qua Đồng thuận 2/3 (`RESOLVED — SCR-31..33`):**
+   - Triển khai đầy đủ `MarketplaceModule`, bảng dữ liệu Prisma và 3 màn hình Mobile (`Catalog`, `Cart`, `Orders`) gắn chặt với `SpendService` (`MERCHANT_PAYMENT`) và `FamilyVaultContract v3`.
+2. **Web Administration Portal (`RESOLVED — SCR-35`, `apps/admin`):**
+   - Hoàn thiện Next.js 15 + Tailwind CSS + NestJS `AdminModule` bảo vệ bởi `SystemAdminGuard` (`403` cho user thường), chỉ giám sát Read-Only số dư/Audit Log/Reconciliation và quản lý catalog Y tế & Security Alerts.
+3. **Nâng cấp Giao diện & Chuẩn hóa Localization (`RESOLVED — UI Upgrade`):**
+   - Nâng cấp Hero Card gradient, 4 Quick Action Tiles trên Home Dashboard, Biểu đồ Thu-Chi theo tháng (`MonthlyCashflowChart`), và đưa các nhãn `ProfileScreen`, `HomeDashboardScreen`, `FinancialReportScreen`, `Marketplace` vào `app_vi.arb` / `app_en.arb`.
+4. **Timeout Prisma Transaction khi chịu tải cao (`RESOLVED — GovernanceModule`):**
+   - Bổ sung `{ maxWait: 10000, timeout: 20000 }` cho các interactive transaction trong `GovernanceModule` sau khi phát hiện lỗi timeout `5000ms` trong lúc chạy song song Gradle release build.
+
+---
+
+## 2. Giới hạn kỹ thuật & Ràng buộc môi trường thử nghiệm hiện hành
+1. **Kiểm thử tương tác Chrome Web Admin UI (`BLOCKED` — không có Chrome DevTools remote debugging):**
+   - Máy phát triển chưa bật `chrome://inspect/#remote-debugging` (`DevToolsActivePort` ENOENT) nên chưa thực hiện click-through tự động trên trình duyệt Chrome. Tuy nhiên, `apps/admin` đã PASS `next lint`, `tsc --noEmit`, `next build`, HTTP SSR (`200`, `HAS_TITLE: true`, `6339` bytes) và toàn bộ Backend Admin API RBAC/CRUD E2E (`P7-01`).
+2. **Localization một số màn hình phụ Phase 2–4:**
+   - `ProfileScreen`, `HomeDashboardScreen`, `FinancialReportScreen`, `Marketplace` và điều hướng chính đã hỗ trợ ARB `vi`/`en`; một số phụ đề/nhãn trạng thái bên trong các màn hình cũ (như danh sách chi tiết trong `SubFundDetailScreen`, `MembersScreen`) vẫn giữ tiếng Việt mặc định.
+3. **Khóa Sinh trắc học trên AVD `FamilyVault_API35`:**
+   - AVD chưa đăng ký vân tay hệ thống nên chỉ kiểm chứng được cơ chế fallback từ chối an toàn; UI `BiometricLockScreen` (`vi`/`en`) đã kiểm thử qua `widget_test`.
+4. **Dữ liệu tổng hợp & Đối tác mô phỏng (`Synthetic / Testnet Scope`):**
+   - Các đối tác Y tế (`PAR-ANTAM-MED`, `PAR-PHUCAN-NUTRI`, `PAR-VANTHO-CARE`), FX Quote (`JPY`/`USD`/`VND`) và luồng giao hàng (`SHIPPING`/`DELIVERED`) đều là adapter mô phỏng, thanh toán bằng tài sản thử nghiệm **`FVND` trên Stellar Testnet**; chưa tích hợp cổng thanh toán tiền thật hoặc Stellar Mainnet.
+5. **Firebase Cloud Messaging (FCM) & Thiết bị vật lý:**
+   - Thông báo chạy thực qua In-app `NotificationsModule`; chưa cấu hình FCM bên ngoài. Chưa kiểm thử trực tiếp trên điện thoại Android cắm USB thật hay iOS Simulator (môi trường Windows 11).
+6. **Cảnh báo `next@15.2.4` / `eslint@9`:**
+   - `apps/admin` sử dụng `next@15.2.4` + `eslint@9` tương thích Docker standalone; khuyến nghị nâng cấp bản vá minor của Next.js khi triển khai lên môi trường Internet công cộng.

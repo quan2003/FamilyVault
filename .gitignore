@@ -58,4 +58,6 @@ apps/backend/uploads/
 
 # Phase 3 root runtime uploads & emulator screenshots
 uploads/
+.next/
+**/.next/
 evidence/

@@ -14,10 +14,10 @@
 | **Phase 3** | Financial Management & Approval Engine | **DONE** | Chi tiêu 4 tầng, Reservation concurrency, Đồng thuận `2/3` + Snapshot, Cấm tự duyệt, Hết hạn 24h, Chi khẩn cấp, Điều chuyển quỹ, Đề xuất & biểu quyết Quy tắc của nhà (100%) |
 | **Phase 4** | Complete Stellar & Soroban Integration + Full Core Mobile | **DONE** | Horizon Native Stellar Vault Multisig `2/3`, `ReconciliationWorkerService` tự động đối soát & hết hạn 24h, khôi phục lỗi `RULE_EXECUTION`, hoàn thiện đủ 30 màn hình cốt lõi (`SCR-15`, `SCR-24`, `SCR-26`, `SCR-28`, `SCR-29`) với dữ liệu thực |
 | **Phase 5** | Complete Mobile Application | **DONE** | Xuất báo cáo PDF/Excel (`API-RPT-02` / `SCR-34`), Sinh trắc học mở khóa cục bộ (`local_auth` + `FlutterFragmentActivity`), Global Offline Banner (`networkOfflineProvider`), Chuyển ngữ trực tiếp `vi`/`en` (`localeProvider`), Kiểm thử font lớn `1.35x` (`390x844`, 0 overflow) & Emulator API 35 |
-| **Phase 6** | Healthcare Marketplace | **PENDING** | Danh mục thiết bị y tế & nhà cung cấp mô phỏng, Giỏ hàng theo quỹ, Yêu cầu mua -> Phê duyệt `2/3`, Thanh toán `FVND` Testnet qua Adapter, Quản lý đơn hàng |
-| **Phase 7** | Web Administration | **PENDING** | Next.js + TypeScript + Tailwind CSS (`apps/admin`): Đăng nhập Admin, Quản trị Catalog/Đối tác Y tế, Giám sát Hệ thống, Xem Audit Log & Đối soát Blockchain (không backdoor tài chính) |
-| **Phase 8** | Security & Quality Assurance | **PENDING** | Penetration & Concurrency testing, Security Monitoring rules, Backup & Restore rehearsal, Fuzz/edge tests Smart Contract, Full E2E Mobile + Web + Backend + Testnet |
-| **Phase 9** | Deployment & Final Release | **PENDING** | Đóng gói Docker production-like, CI/CD verification, Build Release APK (HTTPS enforced), Tài liệu vận hành & Bàn giao đồ án hoàn chỉnh |
+| **Phase 6** | Healthcare Marketplace | **DONE** | `MarketplaceModule` (6 sản phẩm y tế & 3 đối tác mô phỏng), Giỏ hàng theo quỹ `HEALTHCARE`, Checkout gắn `SpendRequest` đồng thuận `2/3` + `FVND` Soroban `MERCHANT_PAYMENT`, `SCR-31..33`, giao hàng mô phỏng sau giải ngân |
+| **Phase 7** | Web Administration | **DONE** | Next.js 15 + TypeScript + Tailwind CSS (`apps/admin`, `SCR-35`), `AdminModule` + `SystemAdminGuard` (`SYSTEM_ADMIN`), Giám sát Vault/Audit/Blockchain read-only, Quản lý Catalog & Cảnh báo Bảo mật |
+| **Phase 8** | Security & Quality Assurance | **DONE** | `phase6-8-e2e.mjs` (Marketplace + Admin RBAC + Refresh Reuse `CRITICAL` + Recovery Brute-Force `HIGH`), `phase8-backup-restore-rehearsal.ps1` (`27,521,159629997` khớp 100%), Hồi quy Phase 2–5 + Soroban 9/9 + Flutter 16/16 (`1.35x` font) |
+| **Phase 9** | Deployment & Final Release | **DONE** | `apps/backend/Dockerfile`, `apps/admin/Dockerfile`, `infrastructure/docker-compose.prod.yml` (`config --quiet` hợp lệ), `app-release.apk` (`72.1MB`), `OPERATIONAL_RUNBOOK.md` & Báo cáo nghiệm thu cuối |
 
 ---
 
@@ -48,22 +48,22 @@
 - **Phạm vi đã thực thi:** Endpoint `GET /vaults/:vaultId/reports/export?format=pdf|xlsx&months=...` (`pdfkit` + `exceljs` với 3 sheet `TongQuan`/`ThanhVienVaQuy`/`LichSuVaTxHash` & `txHash` Stellar Testnet), tích hợp `SCR-34` tải và chia sẻ file qua `path_provider` + `share_plus`; cổng khóa sinh trắc học cục bộ (`BiometricLockScreen` + `local_auth` + `FlutterFragmentActivity`); Global Offline Banner (`networkOfflineProvider`); chuyển ngữ `vi`/`en` (`localeProvider`) lưu trong `FlutterSecureStorage`; kiểm thử automated widget font lớn `1.35x` (`390x844`) và Android Emulator API 35.
 - **Acceptance Criteria:** 100% Backend/Soroban/Flutter/E2E tests PASS; Export PDF/XLSX bảo vệ bởi JWT + `VaultMemberGuard`, giữ nguyên tính toán `BigInt`; không lỗi `RenderFlex` overflow ở cỡ chữ `1.35x` người lớn tuổi.
 
-### Phase 6 — Healthcare Marketplace
+### Phase 6 — Healthcare Marketplace *(Đã hoàn tất)*
 - **Dependencies:** Phase 3 & 4 nghiệm thu.
-- **Phạm vi:** `MarketplaceModule` (sản phẩm, nhà cung cấp mô phỏng, giỏ hàng, `PurchaseRequest` gắn `SpendRequest` theo luật 2/3, thanh toán `FVND` Testnet qua Adapter, quản lý đơn hàng).
-- **Acceptance Criteria:** Đơn hàng chỉ chuyển trạng thái đã thanh toán sau khi `SpendRequest` được duyệt hợp lệ và `FVND` được giải ngân qua Smart Contract.
+- **Phạm vi đã thực thi:** Bổ sung bảng `healthcare_partners`, `healthcare_products`, `cart_items`, `marketplace_orders` (Prisma), `MarketplaceModule` (API `/marketplace/*`, `/vaults/:id/cart`, `/purchase-requests`, `/orders`, `/orders/:id/advance-status`) tích hợp trực tiếp `SpendService.createSpendRequest` (`MERCHANT_PAYMENT`, `Idempotency-Key`, `Re-auth`, `2/3` consensus & `FVND` Soroban settlement) và 3 màn hình Flutter `SCR-31..33`.
+- **Acceptance Criteria:** Đơn hàng chỉ chuyển sang `PAID_FVND_TESTNET` khi `SpendRequest` xác nhận on-chain; chuyển giao hàng bị chặn (`400`) nếu chưa thanh toán `FVND`.
 
-### Phase 7 — Web Administration (`apps/admin`)
+### Phase 7 — Web Administration (`apps/admin`) *(Đã hoàn tất)*
 - **Dependencies:** Phase 6 nghiệm thu.
-- **Phạm vi:** Next.js + TypeScript + Tailwind CSS kết nối NestJS Admin APIs (RBAC Admin tách biệt, quản lý catalog/đối tác, giám sát Audit Log, Blockchain Reconciliation, Security Alerts; cấm Admin thao túng số dư/phê duyệt/mật khẩu).
-- **Acceptance Criteria:** Build Next.js thành công; Admin E2E tests xác nhận không có privilege escalation vào tài sản quỹ.
+- **Phạm vi đã thực thi:** `AdminModule` + `SystemAdminGuard` (`SYSTEM_ADMIN`) tách biệt khỏi thành viên quỹ (`403` cho user thường), cùng ứng dụng Web **Next.js 15 + TypeScript + Tailwind CSS** (`apps/admin`, `SCR-35`) hỗ trợ giám sát Read-Only Quỹ/Đối soát Stellar, Quản trị Danh mục Y tế, Nhật ký Kiểm toán & Cảnh báo Bảo mật.
+- **Acceptance Criteria:** Build Next.js (`next lint`, `tsc --noEmit`, `next build`) thành công; E2E xác nhận member thường bị chặn `403`.
 
-### Phase 8 — Security & Quality Assurance
+### Phase 8 — Security & Quality Assurance *(Đã hoàn tất)*
 - **Dependencies:** Phase 7 nghiệm thu.
-- **Phạm vi:** Security audit toàn hệ thống, load/concurrency tests, Backup & Restore verification, Security Monitoring alerts, hồi quy toàn bộ `TEST_PLAN.md`.
-- **Acceptance Criteria:** 0 lỗ hổng Critical/High; backup/restore script phục hồi chính xác dữ liệu tài chính BigInt & Audit Log.
+- **Phạm vi đã thực thi:** Bảng `security_alerts` ghi nhận tự động `REFRESH_TOKEN_REUSE` (`CRITICAL`) và `RECOVERY_BRUTE_FORCE` (`HIGH`), gia cố Prisma transaction timeout (`GovernanceModule`), kiểm thử diễn tập Backup & Restore (`phase8-backup-restore-rehearsal.ps1` khớp `27` vaults / `521` audit logs / `159629997` tổng `BigInt`), và chạy lại toàn bộ `phase2..8` E2E + Soroban `9/9` + Jest `38/38` + Flutter `16/16`.
+- **Acceptance Criteria:** 0 lỗ hổng Critical/High chưa xử lý; dữ liệu khôi phục trùng khớp tuyệt đối.
 
-### Phase 9 — Deployment & Final Release
+### Phase 9 — Deployment & Final Release *(Đã hoàn tất)*
 - **Dependencies:** Phase 8 nghiệm thu.
-- **Phạm vi:** Docker Compose staging/demo stack, Release Android APK (HTTPS enforced, obfuscation check), tài liệu vận hành & báo cáo nghiệm thu cuối khóa.
-- **Acceptance Criteria:** Toàn bộ 30 Module hoạt động thực tế đầu-cuối trên Stellar Testnet với dữ liệu synthetic, sẵn sàng bảo vệ/bàn giao.
+- **Phạm vi đã thực thi:** `apps/backend/Dockerfile`, `apps/admin/Dockerfile`, `infrastructure/docker-compose.prod.yml` (`postgres` + `backend` + `admin`), build `app-release.apk` (`72.1MB`), hoàn thiện nâng cấp UI Mobile (Hero Gradient + Quick Tiles + Monthly Cashflow Chart + i18n mở rộng), [`docs/OPERATIONAL_RUNBOOK.md`](./OPERATIONAL_RUNBOOK.md) và [`docs/FINAL_PHASE6_9_RELEASE_REPORT.md`](./FINAL_PHASE6_9_RELEASE_REPORT.md).
+- **Acceptance Criteria:** Toàn bộ 30 Module hoạt động thực tế đầu-cuối trên Stellar Testnet với dữ liệu synthetic, sẵn sàng bàn giao.

@@ -10,6 +10,7 @@ import '../../../core/widgets/fv_money_text.dart';
 import '../../../core/widgets/fv_state_view.dart';
 import '../../../core/widgets/fv_status_badge.dart';
 import '../../../core/widgets/fv_sub_fund_card.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../domain/vault_models.dart';
 import 'vault_provider.dart';
@@ -179,6 +180,7 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
 
     final summary = dash.summary!;
     final activeFunds = summary.activeSubFunds;
+    final l10n = AppLocalizations.of(context)!;
 
     return SafeArea(
       child: RefreshIndicator(
@@ -277,26 +279,30 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Hero Balance Card
+            // Hero Balance Card (Upgraded Gradient & Elder-Readable Pills)
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: FvColors.primary,
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF2F6690), Color(0xFF1D4666)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
                 borderRadius: BorderRadius.circular(FvSpacing.radiusHero),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x222F6690),
-                    blurRadius: 16,
-                    offset: Offset(0, 6),
+                    color: Color(0x2E1D4666),
+                    blurRadius: 18,
+                    offset: Offset(0, 8),
                   ),
                 ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Tổng tài sản quỹ gia đình',
-                    style: TextStyle(
+                  Text(
+                    l10n.homeTotalAssetsLabel,
+                    style: const TextStyle(
                       color: Color(0xFFD6E6F2),
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
@@ -325,23 +331,45 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
-                      Text(
-                        'Khả dụng: ${dash.hideBalance ? '••••••' : FvMoneyText.formatVnd(summary.availableBalanceVnd)}',
-                        style: const TextStyle(
-                          color: Color(0xFFE3EEF6),
-                          fontSize: 13,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${l10n.homeAvailableLabel}: ${dash.hideBalance ? '••••••' : FvMoneyText.formatVnd(summary.availableBalanceVnd)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      Text(
-                        'Đang chờ: ${dash.hideBalance ? '••••••' : FvMoneyText.formatVnd(summary.lockedPendingVnd)}',
-                        style: const TextStyle(
-                          color: Color(0xFFE3EEF6),
-                          fontSize: 13,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${l10n.homePendingLabel}: ${dash.hideBalance ? '••••••' : FvMoneyText.formatVnd(summary.lockedPendingVnd)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -395,14 +423,14 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                           style: FilledButton.styleFrom(
                             backgroundColor: Colors.white,
                             foregroundColor: FvColors.primary,
-                            minimumSize: const Size(0, 46),
+                            minimumSize: const Size(0, 48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: const Text(
-                            'Đóng góp',
-                            style: TextStyle(
+                          child: Text(
+                            l10n.homeContributeBtn,
+                            style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
                             ),
@@ -430,14 +458,14 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                           style: FilledButton.styleFrom(
                             backgroundColor: FvColors.accentPeach,
                             foregroundColor: FvColors.textPrimary,
-                            minimumSize: const Size(0, 46),
+                            minimumSize: const Size(0, 48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: const Text(
-                            'Gửi yêu cầu chi',
-                            style: TextStyle(
+                          child: Text(
+                            l10n.homeSpendBtn,
+                            style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
                             ),
@@ -448,6 +476,45 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _QuickTile(
+                  icon: Icons.favorite_outline,
+                  label: l10n.homeQuickHealthcare,
+                  accent: FvColors.healthcareAccent,
+                  softBg: FvColors.healthcareSoft,
+                  onTap: () =>
+                      context.push('/vault/${summary.vaultId}/marketplace'),
+                ),
+                const SizedBox(width: 8),
+                _QuickTile(
+                  icon: Icons.bar_chart_outlined,
+                  label: l10n.homeQuickReports,
+                  accent: FvColors.primary,
+                  softBg: FvColors.primarySoft,
+                  onTap: () =>
+                      context.push('/vault/${summary.vaultId}/reports'),
+                ),
+                const SizedBox(width: 8),
+                _QuickTile(
+                  icon: Icons.swap_horiz,
+                  label: l10n.homeQuickTransfers,
+                  accent: FvColors.educationAccent,
+                  softBg: FvColors.educationSoft,
+                  onTap: () =>
+                      context.push('/vault/${summary.vaultId}/transfers'),
+                ),
+                const SizedBox(width: 8),
+                _QuickTile(
+                  icon: Icons.local_shipping_outlined,
+                  label: l10n.homeQuickOrders,
+                  accent: FvColors.success,
+                  softBg: FvColors.successSoft,
+                  onTap: () => context.push('/vault/${summary.vaultId}/orders'),
+                ),
+              ],
             ),
 
             if (summary.pendingApprovalsCount > 0) ...[
@@ -486,9 +553,9 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
             const SizedBox(height: 20),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Các quỹ của nhà',
+                    l10n.homeSubFundsTitle,
                     style: FvTypography.h2SectionTitle,
                   ),
                 ),
@@ -591,6 +658,69 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
               ),
             const SizedBox(height: 16),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({
+    required this.icon,
+    required this.label,
+    required this.accent,
+    required this.softBg,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color accent;
+  final Color softBg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          decoration: BoxDecoration(
+            color: FvColors.surfaceCard,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: FvColors.borderDefault),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0825201C),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: softBg,
+                child: Icon(icon, size: 18, color: accent),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: FvColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

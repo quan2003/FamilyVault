@@ -325,7 +325,7 @@ export class GovernanceService {
         tx,
       );
       return p;
-    });
+    }, { maxWait: 10000, timeout: 20000 });
 
     return {
       proposalId: created.id,
@@ -435,7 +435,7 @@ export class GovernanceService {
         },
       });
       return nextStatus;
-    });
+    }, { maxWait: 10000, timeout: 20000 });
 
     if (updatedStatus === 'APPROVED') {
       const netCfg = this.blockchainService.getPublicNetworkConfig();
@@ -921,16 +921,18 @@ export class GovernanceService {
     actorUserId: string,
     txHash: string,
   ) {
-    const outcome = await this.prisma.$transaction((tx) =>
-      applyRuleProposalInTx({
-        tx,
-        vaultId,
-        proposalId,
-        actorUserId,
-        txHash,
-        auditService: this.auditService,
-        notificationsService: this.notificationsService,
-      }),
+    const outcome = await this.prisma.$transaction(
+      (tx) =>
+        applyRuleProposalInTx({
+          tx,
+          vaultId,
+          proposalId,
+          actorUserId,
+          txHash,
+          auditService: this.auditService,
+          notificationsService: this.notificationsService,
+        }),
+      { maxWait: 10000, timeout: 20000 },
     );
     if (outcome.shouldSyncMultisig) {
       try {

@@ -302,6 +302,13 @@ class _FinancialReportScreenState extends ConsumerState<FinancialReportScreen> {
                       );
                     }),
                     const SizedBox(height: 14),
+                    Text(
+                      l10n.reportsMonthlyChartTitle,
+                      style: FvTypography.h2SectionTitle,
+                    ),
+                    const SizedBox(height: 8),
+                    _MonthlyCashflowChart(monthlyTrend: monthlyTrend),
+                    const SizedBox(height: 14),
                     const Text(
                       'Thu - Chi theo tháng (UTC+7)',
                       style: FvTypography.h2SectionTitle,
@@ -429,6 +436,126 @@ class _ReportCard extends StatelessWidget {
         border: Border.all(color: FvColors.borderDefault),
       ),
       child: child,
+    );
+  }
+}
+
+class _MonthlyCashflowChart extends StatelessWidget {
+  const _MonthlyCashflowChart({required this.monthlyTrend});
+  final List<dynamic> monthlyTrend;
+
+  @override
+  Widget build(BuildContext context) {
+    if (monthlyTrend.isEmpty) {
+      return const _ReportCard(
+        child: Text(
+          'Chưa có dữ liệu biểu đồ.',
+          style: FvTypography.bodySecondary,
+        ),
+      );
+    }
+
+    int maxVal = 1;
+    final parsed = <(String, int, int)>[];
+    for (final raw in monthlyTrend) {
+      final m = Map<String, dynamic>.from(raw as Map);
+      final label = (m['month'] as String?) ?? '';
+      final contrib =
+          int.tryParse((m['contributedVnd'] ?? '0').toString()) ?? 0;
+      final spent = int.tryParse((m['spentVnd'] ?? '0').toString()) ?? 0;
+      if (contrib > maxVal) maxVal = contrib;
+      if (spent > maxVal) maxVal = spent;
+      parsed.add((label, contrib, spent));
+    }
+
+    return _ReportCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: const [
+              _ChartLegendDot(color: FvColors.success, label: 'Đóng góp'),
+              _ChartLegendDot(color: FvColors.primary, label: 'Chi tiêu'),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 132,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: parsed.map((item) {
+                final contribH = (item.$2 / maxVal) * 96.0;
+                final spentH = (item.$3 / maxVal) * 96.0;
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            width: 14,
+                            height: contribH.clamp(4.0, 96.0),
+                            decoration: BoxDecoration(
+                              color: FvColors.success,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Container(
+                            width: 14,
+                            height: spentH.clamp(4.0, 96.0),
+                            decoration: BoxDecoration(
+                              color: FvColors.primary,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        item.$1.length >= 7 ? item.$1.substring(2) : item.$1,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: FvColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChartLegendDot extends StatelessWidget {
+  const _ChartLegendDot({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: FvTypography.bodySecondary.copyWith(fontSize: 13)),
+      ],
     );
   }
 }

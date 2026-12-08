@@ -15,6 +15,9 @@ import 'package:family_vault/features/auth/presentation/biometric_lock_screen.da
 import 'package:family_vault/features/auth/presentation/login_screen.dart';
 import 'package:family_vault/features/auth/presentation/register_screen.dart';
 import 'package:family_vault/features/governance/data/governance_repository.dart';
+import 'package:family_vault/features/marketplace/data/marketplace_repository.dart';
+import 'package:family_vault/features/marketplace/domain/marketplace_models.dart';
+import 'package:family_vault/features/marketplace/presentation/marketplace_screens.dart';
 import 'package:family_vault/features/profile/presentation/profile_screen.dart';
 import 'package:family_vault/features/reports/presentation/financial_report_screen.dart';
 import 'package:family_vault/features/spend/domain/spend_models.dart';
@@ -135,6 +138,67 @@ class _FakeLocaleNotifier extends LocaleNotifier {
 class _FakeOfflineNotifier extends NetworkOfflineNotifier {
   @override
   bool build() => true;
+}
+
+class _FakeMarketplaceRepo extends MarketplaceRepository {
+  _FakeMarketplaceRepo() : super(Dio());
+
+  @override
+  Future<List<HealthcareProductModel>> listProducts({
+    String? category,
+    String? search,
+  }) async => const [
+    HealthcareProductModel(
+      id: 'p1',
+      sku: 'HC-BP-01',
+      name: 'Máy đo huyết áp bắp tay tự động',
+      description: 'Màn hình LCD lớn dễ đọc cho ông bà.',
+      category: 'MEDICAL_DEVICE',
+      priceVnd: 1450000,
+      stockQty: 20,
+      elderFriendlyNote: 'Nút bấm đơn 1 chạm dành cho người lớn tuổi.',
+      partner: HealthcarePartnerSummary(
+        id: 'par1',
+        name: 'Thiết bị Y tế An Tâm (Mô phỏng)',
+        city: 'TP.HCM',
+      ),
+    ),
+  ];
+
+  @override
+  Future<CartSummaryModel> getCart(String vaultId) async =>
+      const CartSummaryModel(
+        items: [],
+        totalVnd: 0,
+        itemCount: 0,
+        healthcareSubFundId: 'sf-health',
+        healthcareAvailableVnd: 5000000,
+      );
+
+  @override
+  Future<List<MarketplaceOrderModel>> listOrders(
+    String vaultId,
+  ) async => const [
+    MarketplaceOrderModel(
+      id: 'ord1',
+      orderCode: 'FVHC-123456-AB',
+      vaultId: 'v1',
+      status: 'PAID_FVND_TESTNET',
+      totalAmountVnd: 450000,
+      shippingAddress: '125 Nguyễn Văn Linh, Q.7',
+      partnerName: 'Thiết bị Y tế An Tâm (Mô phỏng)',
+      subFundName: 'Chăm sóc sức khỏe',
+      requesterName: 'Mẹ Lan',
+      spendRequestId: 'sp1',
+      spendExecutionStatus: 'CONFIRMED',
+      items: [
+        {'name': 'Máy đo đường huyết', 'quantity': 1},
+      ],
+      stellarTxHash:
+          'abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
+      createdAt: '2026-12-08T10:00:00Z',
+    ),
+  ];
 }
 
 Widget _wrapScreen(Widget child) {
@@ -573,6 +637,93 @@ void main() {
 
       expect(find.byIcon(Icons.wifi_off), findsOneWidget);
       expect(find.textContaining('Đang mất kết nối máy chủ'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Phase 6: SCR-31 HealthcareCatalogScreen renders products cleanly at 1.35x elder font',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            marketplaceRepositoryProvider.overrideWithValue(
+              _FakeMarketplaceRepo(),
+            ),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(1.35),
+            ),
+            child: MaterialApp(
+              theme: FvTheme.buildLightTheme(),
+              locale: const Locale('vi'),
+              supportedLocales: const [Locale('vi'), Locale('en')],
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const HealthcareCatalogScreen(vaultId: 'v1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Máy đo huyết áp bắp tay tự động'), findsOneWidget);
+      expect(find.text('1.450.000 đ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phase 6: SCR-33 HealthcareOrdersScreen renders paid FVND order & simulated delivery status at 1.35x',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            marketplaceRepositoryProvider.overrideWithValue(
+              _FakeMarketplaceRepo(),
+            ),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(1.35),
+            ),
+            child: MaterialApp(
+              theme: FvTheme.buildLightTheme(),
+              locale: const Locale('vi'),
+              supportedLocales: const [Locale('vi'), Locale('en')],
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const HealthcareOrdersScreen(vaultId: 'v1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('FVHC-123456-AB'), findsOneWidget);
+      expect(find.text('Đã thanh toán FVND'), findsOneWidget);
+      expect(find.text('Chuyển Đang giao (Demo)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

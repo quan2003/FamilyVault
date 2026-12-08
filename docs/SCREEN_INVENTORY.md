@@ -51,9 +51,9 @@
 | **SCR-28** | Rời quỹ & Bàn giao Người đóng góp chính | **Bổ sung** (từ cảnh báo `SCR-15`) | Thành viên muốn rời quỹ | Readiness Pre-check, Select Successor, Re-auth & Handover/Leave Proposal (**Đã implement Phase 4**) | Phase 4 | `FR-VAULT-06` |
 | **SCR-29** | Nhật ký Kiểm toán (Audit Log) | **Bổ sung** (từ `SCR-30`) | Thành viên quỹ | Loading, Category Filter (`ALL`/`FINANCE`/`GOVERNANCE`/`SECURITY`), Explorer Link, Error (**Đã implement Phase 4**) | Phase 4 | `FR-SEC-01` |
 | **SCR-30** | Trung tâm Gia đình (Tab Gia đình) | **Bổ sung** (bắt buộc cho Tab 4 `SCR-05`) | Mọi thành viên quỹ | Menu hub dẫn tới `SCR-15,16,18,23,24,26,28,29,31` | Phase 2 | `FR-VAULT-04`, `FR-VAULT-05` |
-| **SCR-31** | Danh mục Chăm sóc Sức khỏe (Marketplace) | **Mở rộng Full Product** | Thành viên quỹ | Loading, Search/Filter, Empty, Product Cards | Phase 6 | `FR-MKT-01` |
-| **SCR-32** | Giỏ hàng & Gửi yêu cầu mua sắm | **Mở rộng Full Product** | `CAN_REQUEST_SPEND` | Item list, Balance check, Submit PurchaseRequest | Phase 6 | `FR-MKT-02`, `FR-MKT-03` |
-| **SCR-33** | Quản lý Đơn hàng Chăm sóc Sức khỏe | **Mở rộng Full Product** | Thành viên quỹ | Order status timeline (`PAID_TESTNET` -> `DELIVERED`) | Phase 6 | `FR-MKT-04` |
+| **SCR-31** | Danh mục Chăm sóc Sức khỏe (Marketplace) | **Mở rộng Full Product** | Thành viên quỹ | Loading, Search/Filter, Empty, Product Cards (**Đã implement Phase 6**) | Phase 6 | `FR-MKT-01` |
+| **SCR-32** | Giỏ hàng & Gửi yêu cầu mua sắm | **Mở rộng Full Product** | `CAN_REQUEST_SPEND` | Item list, Balance check (`HEALTHCARE`), Shipping form, Re-auth & Submit PurchaseRequest (**Đã implement Phase 6**) | Phase 6 | `FR-MKT-02`, `FR-MKT-03` |
+| **SCR-33** | Quản lý Đơn hàng Chăm sóc Sức khỏe | **Mở rộng Full Product** | Thành viên quỹ | Order status timeline (`PENDING_APPROVAL` -> `PAID_FVND_TESTNET` -> `SHIPPING` -> `DELIVERED` mô phỏng, **Đã implement Phase 6**) | Phase 6 | `FR-MKT-04` |
 | **SCR-34** | Xuất Báo cáo PDF / Excel | **Mở rộng Full Product** | Thành viên quỹ | Export PDF & Excel (`.xlsx`) buttons trong `FinancialReportScreen`, Generating spinner, Native Share Sheet (**Đã implement Phase 5**) | Phase 5 | `FR-RPT-02` |
-| **SCR-35** | Web Admin Portal (Next.js) | **Mở rộng Full Product** | System Admin | Dashboard giám sát, Catalog Y tế, Audit Log & Reconciliation (Read-only tài chính) | Phase 7 | `FR-ADM-01`, `FR-ADM-02` |
+| **SCR-35** | Web Admin Portal (Next.js) | **Mở rộng Full Product** | `SYSTEM_ADMIN` | Dashboard giám sát, Catalog Y tế CRUD, Audit Log, Reconciliation & Security Alerts (Read-only tài chính, **Đã implement Phase 7**) | Phase 7 | `FR-ADM-01`, `FR-ADM-02` |
 

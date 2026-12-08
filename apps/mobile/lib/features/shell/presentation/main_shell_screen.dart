@@ -171,9 +171,22 @@ class FamilyHubScreen extends ConsumerWidget {
               onTap: () => context.push('/vault/$vaultId/rules'),
             ),
             _HubTile(
+              icon: Icons.favorite_outline,
+              title: l10n.marketplaceTitle,
+              subtitle: l10n.marketplaceSubtitle,
+              onTap: () => context.push('/vault/$vaultId/marketplace'),
+            ),
+            _HubTile(
+              icon: Icons.local_shipping_outlined,
+              title: l10n.marketplaceOrdersTitle,
+              subtitle:
+                  'Theo dõi phê duyệt 2/3 & giao hàng đối tác y tế (Mô phỏng)',
+              onTap: () => context.push('/vault/$vaultId/orders'),
+            ),
+            _HubTile(
               icon: Icons.bar_chart_outlined,
-              title: 'Báo cáo tài chính gia đình',
-              subtitle: 'Thống kê đóng góp thành viên, chi tiêu 5 quỹ & xu hướng tháng',
+              title: l10n.reportsTitle,
+              subtitle: 'Thống kê đóng góp thành viên, chi tiêu 5 quỹ & Xuất PDF/Excel',
               onTap: () => context.push('/vault/$vaultId/reports'),
             ),
             _HubTile(

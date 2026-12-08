@@ -189,6 +189,48 @@ enum BlockchainSyncStatus {
   RECONCILIATION_REQUIRED
 }
 
+enum SystemRole {
+  MEMBER
+  SYSTEM_ADMIN
+}
+
+enum HealthcarePartnerStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum HealthcareCategory {
+  MEDICAL_DEVICE
+  NUTRITION
+  HOME_CARE
+  TELEHEALTH
+  CHECKUP
+}
+
+enum MarketplaceOrderStatus {
+  PENDING_APPROVAL
+  PAID_FVND_TESTNET
+  SHIPPING
+  DELIVERED
+  REJECTED
+  EXPIRED
+  CANCELLED
+  FAILED
+}
+
+enum SecurityAlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SecurityAlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
 // ============================================================================
 // 20 TABLES (Phase 2: Added recovery_codes, removed Phone OTP dependency)
 // ============================================================================
@@ -205,6 +247,7 @@ model User {
   recoveryFailedAttempts Int            @default(0) @map("recovery_failed_attempts")
   recoveryLockedUntil    DateTime?      @map("recovery_locked_until") @db.Timestamptz(6)
   status                 UserStatus     @default(ACTIVE)
+  systemRole             SystemRole     @default(MEMBER) @map("system_role")
   createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -223,6 +266,8 @@ model User {
   vaultAttachments     VaultAttachment[]
   ledgerTransactions   Transaction[]
   notifications        Notification[]
+  cartItems            CartItem[]
+  marketplaceOrders    MarketplaceOrder[]
 
   @@map("users")
 }
@@ -308,6 +353,8 @@ model FamilyVault {
   transactions      Transaction[]
   blockchainRecords BlockchainRecord[]
   notifications     Notification[]
+  cartItems         CartItem[]
+  marketplaceOrders MarketplaceOrder[]
 
   @@map("family_vaults")
 }
@@ -371,8 +418,9 @@ model SubFund {
   vault         FamilyVault    @relation(fields: [vaultId], references: [id], onDelete: Cascade)
   spendRequests SpendRequest[]
   transfersFrom FundTransfer[] @relation("TransferFrom")
-  transfersTo   FundTransfer[] @relation("TransferTo")
-  transactions  Transaction[]
+  transfersTo       FundTransfer[]     @relation("TransferTo")
+  transactions      Transaction[]
+  marketplaceOrders MarketplaceOrder[]
 
   @@unique([vaultId, category])
   @@map("sub_funds")
@@ -518,8 +566,9 @@ model SpendRequest {
   vault      FamilyVault      @relation(fields: [vaultId], references: [id], onDelete: Cascade)
   subFund    SubFund          @relation(fields: [subFundId], references: [id])
   requester  User             @relation(fields: [requesterUserId], references: [id])
-  attachment VaultAttachment? @relation(fields: [attachmentId], references: [id])
-  approvals  SpendApproval[]
+  attachment       VaultAttachment?  @relation(fields: [attachmentId], references: [id])
+  approvals        SpendApproval[]
+  marketplaceOrder MarketplaceOrder?
 
   @@index([vaultId, status, createdAt(sort: Desc)])
   @@map("spend_requests")
@@ -716,5 +765,117 @@ model AuditLog {
   @@index([vaultId, createdAt(sort: Desc)])
   @@index([actorUserId, createdAt(sort: Desc)])
   @@map("audit_logs")
+}
+
+// ============================================================================
+// PHASE 6-8: HEALTHCARE MARKETPLACE & SECURITY MONITORING
+// ============================================================================
+
+// 22. healthcare_partners
+model HealthcarePartner {
+  id                        String                  @id @default(uuid()) @db.Uuid
+  code                      String                  @unique @db.VarChar(40)
+  name                      String                  @db.VarChar(140)
+  description               String?                 @db.Text
+  city                      String                  @default("TP. Hồ Chí Minh") @db.VarChar(80)
+  stellarDestinationAddress String?                 @map("stellar_destination_address") @db.VarChar(56)
+  isVerified                Boolean                 @default(true) @map("is_verified")
+  status                    HealthcarePartnerStatus @default(ACTIVE)
+  createdAt                 DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  products HealthcareProduct[]
+  orders   MarketplaceOrder[]
+
+  @@map("healthcare_partners")
+}
+
+// 23. healthcare_products
+model HealthcareProduct {
+  id                String             @id @default(uuid()) @db.Uuid
+  partnerId         String             @map("partner_id") @db.Uuid
+  sku               String             @unique @db.VarChar(50)
+  name              String             @db.VarChar(160)
+  description       String             @db.Text
+  category          HealthcareCategory
+  priceVnd          BigInt             @map("price_vnd")
+  stockQty          Int                @default(50) @map("stock_qty")
+  elderFriendlyNote String?            @map("elder_friendly_note") @db.VarChar(255)
+  isActive          Boolean            @default(true) @map("is_active")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  partner   HealthcarePartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  cartItems CartItem[]
+
+  @@index([category, isActive])
+  @@map("healthcare_products")
+}
+
+// 24. cart_items
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  vaultId   String   @map("vault_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vault   FamilyVault       @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product HealthcareProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([vaultId, userId, productId])
+  @@index([vaultId, userId])
+  @@map("cart_items")
+}
+
+// 25. marketplace_orders
+model MarketplaceOrder {
+  id                String                 @id @default(uuid()) @db.Uuid
+  orderCode         String                 @unique @map("order_code") @db.VarChar(40)
+  vaultId           String                 @map("vault_id") @db.Uuid
+  subFundId         String                 @map("sub_fund_id") @db.Uuid
+  requesterUserId   String                 @map("requester_user_id") @db.Uuid
+  partnerId         String                 @map("partner_id") @db.Uuid
+  spendRequestId    String                 @unique @map("spend_request_id") @db.Uuid
+  totalAmountVnd    BigInt                 @map("total_amount_vnd")
+  shippingAddress   String                 @map("shipping_address") @db.VarChar(255)
+  recipientPhone    String?                @map("recipient_phone") @db.VarChar(20)
+  note              String?                @db.VarChar(255)
+  status            MarketplaceOrderStatus
+  itemsSnapshotJson Json                   @map("items_snapshot_json")
+  stellarTxHash     String?                @map("stellar_tx_hash") @db.VarChar(64)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vault        FamilyVault       @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  subFund      SubFund           @relation(fields: [subFundId], references: [id])
+  requester    User              @relation(fields: [requesterUserId], references: [id])
+  partner      HealthcarePartner @relation(fields: [partnerId], references: [id])
+  spendRequest SpendRequest      @relation(fields: [spendRequestId], references: [id], onDelete: Cascade)
+
+  @@index([vaultId, createdAt(sort: Desc)])
+  @@map("marketplace_orders")
+}
+
+// 26. security_alerts
+model SecurityAlert {
+  id               String                @id @default(uuid()) @db.Uuid
+  alertType        String                @map("alert_type") @db.VarChar(60)
+  severity         SecurityAlertSeverity @default(MEDIUM)
+  status           SecurityAlertStatus   @default(OPEN)
+  title            String                @db.VarChar(160)
+  description      String                @db.Text
+  userId           String?               @map("user_id") @db.Uuid
+  vaultId          String?               @map("vault_id") @db.Uuid
+  metadataJson     Json?                 @map("metadata_json")
+  resolvedByUserId String?               @map("resolved_by_user_id") @db.Uuid
+  resolvedAt       DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, severity, createdAt(sort: Desc)])
+  @@map("security_alerts")
 }
 

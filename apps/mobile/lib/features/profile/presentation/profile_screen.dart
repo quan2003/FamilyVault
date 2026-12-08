@@ -71,7 +71,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           icon: const Icon(Icons.chevron_left),
           onPressed: () => context.pop(),
         ),
-        title: const Text('Hồ sơ cá nhân', style: FvTypography.h2SectionTitle),
+        title: Text(l10n.profileTitle, style: FvTypography.h2SectionTitle),
       ),
       body: SafeArea(
         child: user == null
@@ -100,8 +100,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                         if (user.stellarPublicKey != null) ...[
                           const Divider(height: 20),
-                          const Text(
-                            'Địa chỉ ví lưu ký (Stellar Testnet):',
+                          Text(
+                            '${l10n.profileStellarAddress}:',
                             style: FvTypography.bodySecondary,
                           ),
                           const SizedBox(height: 4),
@@ -117,10 +117,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  FvTextField(label: 'Họ và tên', controller: _nameCtrl),
+                  FvTextField(
+                    label: l10n.profileFullNameLabel,
+                    controller: _nameCtrl,
+                  ),
                   const SizedBox(height: 12),
                   FvTextField(
-                    label: 'Số điện thoại liên hệ (tùy chọn)',
+                    label: l10n.profilePhoneOptionalLabel,
                     controller: _phoneCtrl,
                     keyboardType: TextInputType.phone,
                   ),
@@ -133,11 +136,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       borderRadius: BorderRadius.circular(FvSpacing.radiusCard),
                       side: const BorderSide(color: FvColors.borderDefault),
                     ),
-                    title: const Text(
-                      'Chế độ chữ lớn cho người lớn tuổi',
+                    title: Text(
+                      l10n.elderFontTitle,
                       style: FvTypography.cardTitle,
                     ),
-                    subtitle: const Text('Phóng to chữ 1.2x dễ đọc hơn'),
+                    subtitle: Text(l10n.elderFontSubtitle),
                     onChanged: (val) => ref
                         .read(authProvider.notifier)
                         .updateProfile(elderLargeFont: val),
@@ -221,19 +224,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 16),
                   FvPrimaryButton(
-                    label: 'Lưu thay đổi hồ sơ',
+                    label: l10n.profileSaveBtn,
                     isLoading: _saving,
                     onPressed: _saveProfile,
                   ),
                   const SizedBox(height: 12),
                   FvSecondaryButton(
-                    label: 'Bảo mật, Phiên & Mã khôi phục',
+                    label: l10n.profileSecurityBtn,
                     icon: Icons.security,
                     onPressed: () => context.push('/security'),
                   ),
                   const SizedBox(height: 20),
                   FvPrimaryButton(
-                    label: 'Đăng xuất',
+                    label: l10n.profileLogout,
                     backgroundColor: FvColors.danger,
                     onPressed: () async {
                       ref.read(vaultDashboardProvider.notifier).reset();

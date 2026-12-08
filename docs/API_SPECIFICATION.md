@@ -108,6 +108,6 @@
 | ID | Method & Path | Mô tả | Phase |
 | :--- | :--- | :--- | :---: |
 | **API-RPT-02** | `GET /vaults/:vaultId/reports/export?format=pdf\|xlsx&months=3` | Xuất báo cáo tài chính PDF (`application/pdf`) hoặc Excel `.xlsx` (`TongQuan`, `ThanhVienVaQuy`, `LichSuVaTxHash` kèm `txHash` Stellar Testnet), bảo vệ bởi `JwtAuthGuard` + `VaultMemberGuard`. | Phase 5 (**Đã implement**) |
-| **API-MKT-01..03** | `GET /marketplace/products`, `POST /vaults/:vaultId/cart`, `POST /vaults/:vaultId/purchase-requests`, `GET /vaults/:vaultId/orders` | Danh mục sản phẩm y tế, giỏ hàng, gửi yêu cầu mua (qua phê duyệt 2/3) và đơn hàng mô phỏng. | Phase 6 |
-| **API-ADM-01..02** | `GET /admin/overview`, `GET/POST/PATCH /admin/products`, `GET /admin/audit-logs`, `GET /admin/reconciliation` | API cho Next.js Web Admin (cấm thao túng số dư/mật khẩu/phê duyệt). | Phase 7 |
+| **API-MKT-01..03** | `GET /marketplace/products|partners`, `GET/POST/DELETE /vaults/:vaultId/cart`, `POST /vaults/:vaultId/purchase-requests`, `GET /vaults/:vaultId/orders`, `POST /vaults/:vaultId/orders/:orderId/advance-status` | Danh mục y tế, giỏ hàng, thanh toán gắn `SpendRequest` (`MERCHANT_PAYMENT`, đồng thuận 2/3 + Soroban FVND) và giao hàng mô phỏng. | Phase 6 (**Đã implement**) |
+| **API-ADM-01..02** | `GET /admin/overview`, `GET /admin/vaults`, `GET/POST/PATCH /admin/partners|products`, `GET /admin/audit-logs`, `GET /admin/reconciliation`, `GET/PATCH /admin/security-alerts` | API cho Next.js Web Admin (`SystemAdminGuard`: cấm thao túng số dư/mật khẩu/phê duyệt). | Phase 7 (**Đã implement**) |
 

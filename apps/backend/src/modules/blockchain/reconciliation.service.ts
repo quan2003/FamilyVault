@@ -193,6 +193,10 @@ export class ReconciliationService {
                   data: { status: 'CONFIRMED' },
                 });
               }
+              await tx.marketplaceOrder?.updateMany({
+                where: { spendRequestId: spendReq.id, status: 'PENDING_APPROVAL' },
+                data: { status: 'PAID_FVND_TESTNET', stellarTxHash: rec.txHash },
+              });
             }
           } else if (rec.referenceType === 'FUND_TRANSFER') {
             const xfer = await tx.fundTransfer.findUnique({
@@ -386,6 +390,10 @@ export class ReconciliationService {
         });
         await tx.transaction.updateMany({
           where: { referenceType: 'SPEND_REQUEST', referenceId: cur.id },
+          data: { status: 'EXPIRED' },
+        });
+        await tx.marketplaceOrder?.updateMany({
+          where: { spendRequestId: cur.id, status: 'PENDING_APPROVAL' },
           data: { status: 'EXPIRED' },
         });
         await this.auditService.log(

@@ -5,7 +5,7 @@
 ---
 
 ## 1. Trạng thái hiện tại của Dự án
-- **Phase hiện tại:** **Phase 5 (Complete Mobile Application)** — Đã hoàn tất & nghiệm thu Phase 1–4; bám sát Full Product (30 Module, Phase 0–9) tại [`docs/PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md), [`docs/FULL_PRODUCT_REQUIREMENTS.md`](./docs/FULL_PRODUCT_REQUIREMENTS.md), [`docs/DECISION_LOG.md`](./docs/DECISION_LOG.md), [`docs/BLOCKCHAIN_DESIGN.md`](./docs/BLOCKCHAIN_DESIGN.md) và [`docs/SCREEN_INVENTORY.md`](./docs/SCREEN_INVENTORY.md).
+- **Phase hiện tại:** **Phase 6–9 (Healthcare Marketplace, Web Admin, Security/QA & Deployment + UI Upgrade)** — Đã hoàn tất & nghiệm thu Phase 0–5 (Git commit `d65ccc7`); triển khai hoàn chỉnh 30 Module tới Phase 9 theo yêu cầu phê duyệt trực tiếp của Stakeholder, bám sát [`docs/PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md), [`docs/FULL_PRODUCT_REQUIREMENTS.md`](./docs/FULL_PRODUCT_REQUIREMENTS.md), [`docs/DECISION_LOG.md`](./docs/DECISION_LOG.md), [`docs/BLOCKCHAIN_DESIGN.md`](./docs/BLOCKCHAIN_DESIGN.md) và [`docs/SCREEN_INVENTORY.md`](./docs/SCREEN_INVENTORY.md).
 - **Quy tắc chuyển Phase:** Không tự ý chuyển sang Phase 6 trước khi hoàn tất và kiểm thử đạt chuẩn các tiêu chí nghiệm thu của Phase 5.
 - **Xác thực bắt buộc:** Sử dụng **Email + Mật khẩu** và **Recovery Code một lần**; tuyệt đối không dùng OTP SMS, không dịch vụ SMS trả phí, không màn hình OTP giả.
 - **Bảo toàn tài liệu gốc:** Tuyệt đối không sửa hoặc xóa các file gốc trong `references/` (`Báo cáo giữa kì Chuyên đề 2 Blockchain.docx` và `FamilyVault.zip`).

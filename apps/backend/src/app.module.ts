@@ -17,6 +17,8 @@ import { SpendModule } from './modules/spend/spend.module';
 import { TransfersModule } from './modules/transfers/transfers.module';
 import { GovernanceModule } from './modules/governance/governance.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
+import { MarketplaceModule } from './modules/marketplace/marketplace.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 @Module({
   imports: [
@@ -43,6 +45,8 @@ import { TransactionsModule } from './modules/transactions/transactions.module';
     TransfersModule,
     GovernanceModule,
     TransactionsModule,
+    MarketplaceModule,
+    AdminModule,
   ],
 })
 export class AppModule {}
