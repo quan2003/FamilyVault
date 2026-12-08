@@ -546,13 +546,13 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Xuất báo cáo tài chính (SCR-34)'),
+        find.text('Xuất báo cáo tài chính gia đình'),
         250,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Xuất báo cáo tài chính (SCR-34)'), findsOneWidget);
+      expect(find.text('Xuất báo cáo tài chính gia đình'), findsOneWidget);
       expect(find.text('Xuất báo cáo PDF'), findsOneWidget);
       expect(find.text('Xuất bảng tính Excel (.xlsx)'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -721,8 +721,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('FVHC-123456-AB'), findsOneWidget);
-      expect(find.text('Đã thanh toán FVND'), findsOneWidget);
-      expect(find.text('Chuyển Đang giao (Demo)'), findsOneWidget);
+      expect(find.text('Đã thanh toán'), findsOneWidget);
+      expect(find.text('Cập nhật: Đang giao hàng'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

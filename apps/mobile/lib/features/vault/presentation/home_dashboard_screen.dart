@@ -391,8 +391,8 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                         const SizedBox(width: 6),
                         Text(
                           summary.hasConfirmedOnChain
-                              ? 'Đã ghi nhận trên Stellar Testnet'
-                              : 'Sẵn sàng trên Stellar Testnet (FVND)',
+                              ? 'Giao dịch đã xác thực minh bạch'
+                              : 'Quỹ đã sẵn sàng giao dịch an toàn',
                           style: const TextStyle(
                             color: Color(0xFFD6E6F2),
                             fontSize: 13,

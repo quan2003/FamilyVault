@@ -93,7 +93,7 @@ class _AuditLogsScreenState extends ConsumerState<AuditLogsScreen> {
           onPressed: () => context.pop(),
         ),
         title: const Text(
-          'Nhật ký kiểm toán (Audit Log)',
+          'Nhật ký hoạt động gia đình',
           style: FvTypography.h2SectionTitle,
         ),
       ),

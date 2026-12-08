@@ -153,9 +153,8 @@ class FamilyHubScreen extends ConsumerWidget {
               ),
             _HubTile(
               icon: Icons.verified_user_outlined,
-              title: 'Xác thực Blockchain & Đối soát',
-              subtitle:
-                  'Kiểm tra Stellar Testnet, Soroban Contract v3 & FVND SAC',
+              title: 'Kiểm tra minh bạch & đối soát',
+              subtitle: 'Xác thực số dư và lịch sử giao dịch rõ ràng theo từng khoản thu chi',
               onTap: () => context.push('/vault/$vaultId/blockchain'),
             ),
             _HubTile(
@@ -179,8 +178,7 @@ class FamilyHubScreen extends ConsumerWidget {
             _HubTile(
               icon: Icons.local_shipping_outlined,
               title: l10n.marketplaceOrdersTitle,
-              subtitle:
-                  'Theo dõi phê duyệt 2/3 & giao hàng đối tác y tế (Mô phỏng)',
+              subtitle: 'Theo dõi tiến độ duyệt và tình trạng giao hàng chăm sóc sức khỏe',
               onTap: () => context.push('/vault/$vaultId/orders'),
             ),
             _HubTile(
@@ -191,8 +189,9 @@ class FamilyHubScreen extends ConsumerWidget {
             ),
             _HubTile(
               icon: Icons.receipt_long_outlined,
-              title: 'Nhật ký kiểm toán (Audit Log)',
-              subtitle: 'Lịch sử bất biến mọi thay đổi quyền, quy tắc & giao dịch on-chain',
+              title: l10n.auditLogsTitle,
+              subtitle:
+                  'Lịch sử thay đổi quyền, quy tắc & mọi giao dịch quan trọng',
               onTap: () => context.push('/vault/$vaultId/audit-logs'),
             ),
             _HubTile(

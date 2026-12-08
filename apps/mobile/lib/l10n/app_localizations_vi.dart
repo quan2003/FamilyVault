@@ -239,7 +239,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get biometricSubtitle =>
-      'Xác thực vân tay hoặc khuôn mặt để tiếp tục phiên FamilyVault (không thay thế mật khẩu cho giao dịch).';
+      'Xác thực vân tay hoặc khuôn mặt để tiếp tục (giao dịch giá trị lớn vẫn cần mật khẩu).';
 
   @override
   String get biometricUnlockBtn => 'Xác thực sinh trắc học';
@@ -252,7 +252,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get biometricSwitchSubtitle =>
-      'Bảo vệ mở app cục bộ trên thiết bị (không thay thế JWT/Re-auth)';
+      'Khóa mở ứng dụng trên điện thoại (giao dịch lớn vẫn cần mật khẩu)';
 
   @override
   String get languageLabel => 'Ngôn ngữ hiển thị';
@@ -264,7 +264,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get languageEn => 'English';
 
   @override
-  String get exportReportTitle => 'Xuất báo cáo tài chính (SCR-34)';
+  String get exportReportTitle => 'Xuất báo cáo tài chính gia đình';
 
   @override
   String get exportPdfBtn => 'Xuất báo cáo PDF';
@@ -283,7 +283,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get reportsTitle => 'Báo cáo tài chính gia đình';
 
   @override
-  String get auditLogsTitle => 'Nhật ký kiểm toán (Audit Log)';
+  String get auditLogsTitle => 'Nhật ký hoạt động gia đình';
 
   @override
   String get leaveVaultTitle => 'Rời quỹ & Bàn giao vai trò';
@@ -344,7 +344,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get marketplaceSubtitle =>
-      'Thiết bị y tế & chăm sóc người thân (Thanh toán FVND Testnet)';
+      'Thiết bị y tế & chăm sóc sức khỏe cho ông bà, cha mẹ';
 
   @override
   String get marketplaceSearchHint => 'Tìm máy đo huyết áp, sữa dinh dưỡng...';

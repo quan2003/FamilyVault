@@ -691,7 +691,7 @@ class _HealthcareCartScreenState extends ConsumerState<HealthcareCartScreen> {
                     iconColor: FvColors.primary,
                     message:
                         'Nguồn trích quỹ: Chăm sóc sức khỏe • Khả dụng: ${FvMoneyText.formatVnd(cart.healthcareAvailableVnd)}. '
-                        'Đơn hàng đi qua quy tắc phê duyệt 2/3 và giải ngân FVND qua Soroban Contract.',
+                        'Đơn hàng được gia đình đồng thuận 2/3 trước khi thanh toán an toàn.',
                   ),
                   const SizedBox(height: 12),
                   ...cart.items.map(
@@ -878,13 +878,9 @@ class _HealthcareOrdersScreenState
   (String, Color, Color) _orderBadge(String status) {
     switch (status) {
       case 'PAID_FVND_TESTNET':
-        return ('Đã thanh toán FVND', FvColors.success, FvColors.successSoft);
+        return ('Đã thanh toán', FvColors.success, FvColors.successSoft);
       case 'SHIPPING':
-        return (
-          'Đang giao hàng (Mô phỏng)',
-          FvColors.primary,
-          FvColors.primarySoft,
-        );
+        return ('Đang giao hàng', FvColors.primary, FvColors.primarySoft);
       case 'DELIVERED':
         return ('Đã giao thành công', FvColors.success, FvColors.successSoft);
       case 'REJECTED':
@@ -1025,7 +1021,7 @@ class _HealthcareOrdersScreenState
                           if (o.stellarTxHash != null) ...[
                             const SizedBox(height: 8),
                             Text(
-                              'Stellar Tx: ${o.stellarTxHash}',
+                              'Mã đối soát giao dịch: ${o.stellarTxHash}',
                               style: const TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 11,
@@ -1042,7 +1038,7 @@ class _HealthcareOrdersScreenState
                                 onPressed: () => context.push(
                                   '/vault/${widget.vaultId}/spend/${o.spendRequestId}',
                                 ),
-                                child: const Text('Xem yêu cầu chi 2/3'),
+                                child: const Text('Xem phiếu duyệt'),
                               ),
                               if (nextStep != null)
                                 FilledButton(
@@ -1051,8 +1047,8 @@ class _HealthcareOrdersScreenState
                                       : () => _advance(o, nextStep),
                                   child: Text(
                                     nextStep == 'SHIPPING'
-                                        ? 'Chuyển Đang giao (Demo)'
-                                        : 'Xác nhận Đã giao (Demo)',
+                                        ? 'Cập nhật: Đang giao hàng'
+                                        : 'Xác nhận đã nhận hàng',
                                   ),
                                 ),
                             ],

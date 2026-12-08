@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'FamilyVault — Cổng Quản trị Hệ thống (SCR-35)',
+  title: 'FamilyVault — Cổng Quản trị & Vận hành',
   description:
-    'Web Administration Portal cho hệ sinh thái FamilyVault: Giám sát Audit Log, Đối soát Stellar Testnet, Quản lý Chợ Y tế & Cảnh báo Bảo mật.',
+    'Hệ thống quản lý Chợ Chăm sóc Sức khỏe, theo dõi vận hành quỹ gia đình và giám sát an toàn tài khoản.',
 };
 
 export default function RootLayout({
@@ -18,4 +18,3 @@ export default function RootLayout({
     </html>
   );
 }
-

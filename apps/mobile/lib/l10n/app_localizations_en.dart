@@ -240,7 +240,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get biometricSubtitle =>
-      'Verify fingerprint or Face ID to resume your session (never replaces password re-auth for transactions).';
+      'Verify fingerprint or Face ID to continue (large spends still require your password).';
 
   @override
   String get biometricUnlockBtn => 'Unlock with Biometrics';
@@ -253,7 +253,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get biometricSwitchSubtitle =>
-      'Local device unlock only (never bypasses JWT/RBAC)';
+      'Quick unlock on this device (large spends still require password)';
 
   @override
   String get languageLabel => 'Display Language';
@@ -265,7 +265,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageEn => 'English';
 
   @override
-  String get exportReportTitle => 'Export Financial Report (SCR-34)';
+  String get exportReportTitle => 'Export Financial Report';
 
   @override
   String get exportPdfBtn => 'Export PDF Report';
@@ -284,7 +284,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportsTitle => 'Family Financial Report';
 
   @override
-  String get auditLogsTitle => 'Audit Log';
+  String get auditLogsTitle => 'Family Activity Log';
 
   @override
   String get leaveVaultTitle => 'Leave Vault & Handover';
@@ -345,7 +345,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get marketplaceSubtitle =>
-      'Elder care devices & services (FVND Testnet settlement)';
+      'Medical devices & elder-care services for your family';
 
   @override
   String get marketplaceSearchHint =>

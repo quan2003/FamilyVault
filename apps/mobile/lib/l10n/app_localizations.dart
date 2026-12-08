@@ -533,7 +533,7 @@ abstract class AppLocalizations {
   /// No description provided for @biometricSubtitle.
   ///
   /// In vi, this message translates to:
-  /// **'Xác thực vân tay hoặc khuôn mặt để tiếp tục phiên FamilyVault (không thay thế mật khẩu cho giao dịch).'**
+  /// **'Xác thực vân tay hoặc khuôn mặt để tiếp tục (giao dịch giá trị lớn vẫn cần mật khẩu).'**
   String get biometricSubtitle;
 
   /// No description provided for @biometricUnlockBtn.
@@ -557,7 +557,7 @@ abstract class AppLocalizations {
   /// No description provided for @biometricSwitchSubtitle.
   ///
   /// In vi, this message translates to:
-  /// **'Bảo vệ mở app cục bộ trên thiết bị (không thay thế JWT/Re-auth)'**
+  /// **'Khóa mở ứng dụng trên điện thoại (giao dịch lớn vẫn cần mật khẩu)'**
   String get biometricSwitchSubtitle;
 
   /// No description provided for @languageLabel.
@@ -581,7 +581,7 @@ abstract class AppLocalizations {
   /// No description provided for @exportReportTitle.
   ///
   /// In vi, this message translates to:
-  /// **'Xuất báo cáo tài chính (SCR-34)'**
+  /// **'Xuất báo cáo tài chính gia đình'**
   String get exportReportTitle;
 
   /// No description provided for @exportPdfBtn.
@@ -617,7 +617,7 @@ abstract class AppLocalizations {
   /// No description provided for @auditLogsTitle.
   ///
   /// In vi, this message translates to:
-  /// **'Nhật ký kiểm toán (Audit Log)'**
+  /// **'Nhật ký hoạt động gia đình'**
   String get auditLogsTitle;
 
   /// No description provided for @leaveVaultTitle.
@@ -737,7 +737,7 @@ abstract class AppLocalizations {
   /// No description provided for @marketplaceSubtitle.
   ///
   /// In vi, this message translates to:
-  /// **'Thiết bị y tế & chăm sóc người thân (Thanh toán FVND Testnet)'**
+  /// **'Thiết bị y tế & chăm sóc sức khỏe cho ông bà, cha mẹ'**
   String get marketplaceSubtitle;
 
   /// No description provided for @marketplaceSearchHint.

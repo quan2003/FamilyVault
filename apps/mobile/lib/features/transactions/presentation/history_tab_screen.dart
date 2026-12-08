@@ -209,7 +209,7 @@ class _HistoryTabScreenState extends ConsumerState<HistoryTabScreen> {
                                 style: FvTypography.cardTitle,
                               ),
                               subtitle: Text(
-                                '${actor['fullName'] ?? ''}${sf != null ? ' • ${sf['name']}' : ''}${bc?['txHash'] != null ? ' • On-chain' : ''}',
+                                '${actor['fullName'] ?? ''}${sf != null ? ' • ${sf['name']}' : ''}${bc?['txHash'] != null ? ' • Đã xác thực' : ''}',
                                 style: FvTypography.bodySecondary,
                               ),
                               trailing: Column(
