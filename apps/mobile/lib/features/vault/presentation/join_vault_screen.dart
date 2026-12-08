@@ -54,6 +54,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
     if (trimmed.contains('/moi/')) {
       return trimmed.split('/moi/').last.trim().toUpperCase();
     }
+    if (trimmed.contains('/join/')) {
+      return trimmed.split('/join/').last.trim().toUpperCase();
+    }
     return trimmed.toUpperCase();
   }
 
@@ -86,33 +89,11 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
     final scanned = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => SizedBox(
-        height: 440,
-        child: Column(
-          children: [
-            AppBar(
-              title: const Text('Quét mã QR mời vào nhà'),
-              automaticallyImplyLeading: false,
-              actions: [
-                IconButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            Expanded(
-              child: MobileScanner(
-                onDetect: (capture) {
-                  final val = capture.barcodes.firstOrNull?.rawValue;
-                  if (val != null && val.isNotEmpty) {
-                    Navigator.pop(ctx, val);
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
+      backgroundColor: FvColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (_) => const _QrScannerSheet(),
     );
 
     if (scanned != null && scanned.isNotEmpty) {
@@ -264,6 +245,117 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _QrScannerSheet extends StatefulWidget {
+  const _QrScannerSheet();
+
+  @override
+  State<_QrScannerSheet> createState() => _QrScannerSheetState();
+}
+
+class _QrScannerSheetState extends State<_QrScannerSheet> {
+  final MobileScannerController _controller = MobileScannerController(
+    detectionSpeed: DetectionSpeed.normal,
+    facing: CameraFacing.back,
+  );
+  bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 460,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Quét mã QR mời vào nhà',
+                    style: FvTypography.h2SectionTitle,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Bật / Tắt đèn pin',
+                  onPressed: () => _controller.toggleTorch(),
+                  icon: const Icon(Icons.flash_on_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Đóng',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              'Đưa camera vào mã QR trên điện thoại người thân để tự động kiểm tra mã mời.',
+              style: FvTypography.bodySecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: MobileScanner(
+                  controller: _controller,
+                  onDetect: (capture) {
+                    if (_handled) return;
+                    final val = capture.barcodes.firstOrNull?.rawValue;
+                    if (val != null && val.trim().isNotEmpty) {
+                      _handled = true;
+                      Navigator.of(context).pop(val);
+                    }
+                  },
+                  errorBuilder: (context, error) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.videocam_off_outlined,
+                              size: 44,
+                              color: FvColors.danger,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Chưa có quyền truy cập Camera hoặc không thể mở máy ảnh.',
+                              style: FvTypography.cardTitle,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Vui lòng cấp quyền Camera trong Cài đặt điện thoại hoặc nhập mã mời bằng tay.',
+                              style: FvTypography.bodySecondary,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

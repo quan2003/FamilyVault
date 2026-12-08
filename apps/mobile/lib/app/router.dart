@@ -32,6 +32,28 @@ import '../features/vault/presentation/leave_vault_screen.dart';
 import '../features/vault/presentation/members_screen.dart';
 import '../features/vault/presentation/sub_fund_detail_screen.dart';
 
+class _PendingInviteCodeNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void setCode(String? code) => state = code;
+  void clear() => state = null;
+}
+
+final _pendingInviteCodeProvider =
+    NotifierProvider<_PendingInviteCodeNotifier, String?>(
+  _PendingInviteCodeNotifier.new,
+);
+
+String? _extractDeepLinkInviteCode(Uri uri) {
+  if (uri.scheme == 'familyvault' &&
+      (uri.host == 'join' || uri.path == '/join')) {
+    final code = uri.queryParameters['code']?.trim().toUpperCase();
+    if (code != null && code.isNotEmpty) return code;
+  }
+  return null;
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final authNotifier = _AuthListenable(ref);
 
@@ -41,6 +63,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final authState = ref.read(authProvider);
       final loc = state.matchedLocation;
+      final deepLinkCode = _extractDeepLinkInviteCode(state.uri);
+      if (deepLinkCode != null) {
+        Future.microtask(
+          () => ref.read(_pendingInviteCodeProvider.notifier).setCode(deepLinkCode),
+        );
+      }
 
       if (authState.status == AuthStatus.unknown) {
         return loc == '/splash' ? null : '/splash';
@@ -64,8 +92,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         if (bioLocked && loc != '/biometric-lock') {
           return '/biometric-lock';
         }
-        if (!bioLocked && (isPublicRoute || loc == '/biometric-lock')) {
-          return '/home';
+        if (!bioLocked) {
+          if (deepLinkCode != null) {
+            Future.microtask(
+              () => ref.read(_pendingInviteCodeProvider.notifier).clear(),
+            );
+            return '/join?code=${Uri.encodeQueryComponent(deepLinkCode)}';
+          }
+          if (isPublicRoute || loc == '/biometric-lock') {
+            final pending = ref.read(_pendingInviteCodeProvider);
+            if (pending != null && pending.isNotEmpty) {
+              Future.microtask(
+                () => ref.read(_pendingInviteCodeProvider.notifier).clear(),
+              );
+              return '/join?code=${Uri.encodeQueryComponent(pending)}';
+            }
+            return '/home';
+          }
         }
       }
 

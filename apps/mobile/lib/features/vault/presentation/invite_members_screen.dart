@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/fv_colors.dart';
@@ -185,7 +186,13 @@ class _InviteMembersScreenState extends ConsumerState<InviteMembersScreen> {
     final activeInvite = _invitations
         .where((i) => i.status == 'PENDING')
         .firstOrNull;
-    final displayCode = activeInvite?.inviteCode ?? widget.initialCode;
+    final initialWasRevoked = widget.initialCode != null &&
+        _invitations.any(
+          (i) =>
+              i.inviteCode == widget.initialCode && i.status != 'PENDING',
+        );
+    final displayCode = activeInvite?.inviteCode ??
+        (initialWasRevoked ? null : widget.initialCode);
 
     return Scaffold(
       backgroundColor: FvColors.bgCanvas,
@@ -329,11 +336,31 @@ class _InviteMembersScreenState extends ConsumerState<InviteMembersScreen> {
                               ),
                               child: QrImageView(
                                 data: 'familyvault://join?code=$displayCode',
-                                size: 164,
+                                size: 176,
                                 backgroundColor: Colors.white,
                               ),
                             ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Người thân có thể quét trực tiếp bằng Camera điện thoại hoặc mở app FamilyVault → chọn "Tham gia quỹ bằng mã mời / QR".',
+                              style: FvTypography.bodySecondary,
+                              textAlign: TextAlign.center,
+                            ),
                             const SizedBox(height: 14),
+                            FvPrimaryButton(
+                              label: 'Gửi lời mời cho người thân',
+                              onPressed: () {
+                                final vaultLabel =
+                                    widget.vaultName ?? 'gia đình';
+                                SharePlus.instance.share(
+                                  ShareParams(
+                                    text:
+                                        'Mời bạn tham gia quỹ $vaultLabel trên FamilyVault!\nMã mời: $displayCode\nHoặc mở liên kết: familyvault://join?code=$displayCode',
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 10),
                             FvSecondaryButton(
                               label: _creating
                                   ? 'Đang tạo...'
