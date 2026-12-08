@@ -2,7 +2,7 @@
 
 **FamilyVault** là nền tảng di động quản lý quỹ tài chính gia đình xuyên biên giới (kết nối người lao động Việt Nam ở nước ngoài với cha mẹ và người thân tại Việt Nam), tích hợp **Stellar Testnet** và hợp đồng thông minh **Soroban** nhằm bảo đảm tính minh bạch, phân bổ ngân sách theo mục tiêu và cơ chế đồng phê duyệt chi tiêu.
 
-> **Trạng thái hiện tại:** Hoàn thành **Phase 2 — Family & Vault Management & Product Scope Upgrade** (Nâng cấp phạm vi sang Full Product 30 module / Phase 0–9, loại bỏ hoàn toàn OTP SMS, chuẩn hóa xác thực Email + Mật khẩu + Recovery Code một lần, triển khai Soroban Contract v2 + FVND SAC trên Stellar Testnet, hoàn thiện các luồng Vault/Sub-fund/Invite/Contribution/Reconciliation/Notifications/Security/Profile trên NestJS & Flutter).
+> **Trạng thái hiện tại:** Hoàn thành **Phase 3 — Financial Management & Approval Engine** (`FamilyVaultContract v3.0.0` với `33` hàm trên Stellar Testnet, Engine phê duyệt chi tiêu 4 tầng, khóa số dư chống double spending, chi tiêu khẩn cấp, điều chuyển giữa 5 quỹ, đề xuất đồng thuận 100% quy tắc & phân quyền, lịch sử giao dịch đa chiều, upload hóa đơn cách ly theo vault, re-authentication bằng Email+Password, đối soát 3 chiều DB–Soroban–SAC, và kiểm chứng trực tiếp trên Android Emulator API 35).
 
 ---
 
@@ -12,19 +12,21 @@
 FamilyVault/
 ├── apps/
 │   ├── mobile/                 # Flutter (Android ưu tiên + iOS-ready, Riverpod, GoRouter, Dio, SecureStorage, QR/Camera)
-│   ├── backend/                # NestJS + TypeScript + Prisma (20 bảng) + PostgreSQL + Swagger (/api/docs)
+│   ├── backend/                # NestJS + TypeScript + Prisma (23 bảng) + PostgreSQL + Swagger (/api/docs)
 │   └── admin/                  # Placeholder cho Next.js + Tailwind CSS (Phase 6+)
 ├── blockchain/
-│   └── contracts/              # Rust + Soroban Workspace (family_vault v2.0.0)
+│   └── contracts/              # Rust + Soroban Workspace (family_vault v3.0.0, 33 exported functions)
 ├── infrastructure/
 │   └── docker-compose.yml      # PostgreSQL 16 (chỉ bind 127.0.0.1:5432)
 ├── scripts/
+│   ├── setup-phase3-testnet.mjs # Tái sử dụng FVND Issuer/SAC từ Phase 2, deploy FamilyVaultContract v3 & Merchant Sink
 │   ├── setup-phase2-testnet.mjs # Setup persistent FVND Issuer/Distributor/SAC & deploy FamilyVaultContract v2
 │   ├── stellar-testnet-smoke.mjs # Smoke test độc lập trên Stellar Testnet
 │   └── run-all-checks.ps1
 ├── tests/
-│   ├── phase2-e2e.mjs          # Bộ kiểm thử E2E Phase 2 (HTTP + PostgreSQL + Stellar Testnet)
-│   └── phase1-backend-smoke.mjs # Bộ kiểm thử Phase 1 (đã thay thế bởi phase2-e2e.mjs)
+│   ├── phase3-e2e.mjs          # Bộ kiểm thử E2E Phase 3 (13 kịch bản HTTP + PostgreSQL + Soroban v3 + FVND SAC)
+│   ├── phase2-e2e.mjs          # Bộ kiểm thử E2E Phase 2 (13 kịch bản hồi quy vault v2)
+│   └── phase1-backend-smoke.mjs # Bộ kiểm thử Phase 1 (legacy)
 ├── references/                 # Tài liệu gốc (Read-only: Word báo cáo & Figma screens)
 ├── docs/                       # Tài liệu Full Product (30 module), Security, Blockchain & Báo cáo Phase 1–2
 ├── .env.example                # Mẫu biến môi trường (không chứa secret thật)
@@ -48,8 +50,8 @@ Copy-Item .env.example .env
 # Sinh chuỗi MASTER_KEY_ENCRYPTION_KEY 32-byte hex (64 ký tự hex) và điền vào .env:
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
-# Thiết lập FVND Issuer/Distributor, FVND SAC & deploy FamilyVaultContract v2 lên Stellar Testnet:
-node scripts\setup-phase2-testnet.mjs --deploy-contract
+# Thiết lập / Tái sử dụng FVND Issuer/SAC & deploy FamilyVaultContract v3 + Merchant Sink lên Stellar Testnet:
+node scripts\setup-phase3-testnet.mjs --deploy-contract
 
 # Đồng bộ .env cho Prisma CLI ở apps/backend:
 Copy-Item .env apps\backend\.env
@@ -78,8 +80,9 @@ npm run lint
 npm test
 npm run build
 
-# Chạy E2E Phase 2 (HTTP + PostgreSQL + Stellar Testnet thực):
+# Chạy E2E Phase 3 & hồi quy Phase 2 (HTTP + PostgreSQL + Stellar Testnet thực):
 cd ..\..
+node tests\phase3-e2e.mjs
 node tests\phase2-e2e.mjs
 
 # Khởi động dev server:
@@ -133,4 +136,5 @@ flutter run --dart-define=API_BASE_URL=http://<LAN_IP_CUA_MAY_TINH>:3000/api/v1
 - Full Product & Quyết định: [`PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md), [`FULL_PRODUCT_REQUIREMENTS.md`](./docs/FULL_PRODUCT_REQUIREMENTS.md), [`DECISION_LOG.md`](./docs/DECISION_LOG.md), [`DEVELOPMENT_ROADMAP.md`](./docs/DEVELOPMENT_ROADMAP.md).
 - Thiết kế kỹ thuật (đã đồng bộ bỏ OTP SMS & bổ sung Recovery Code): `SRS.md`, `SECURITY_DESIGN.md`, `SCREEN_INVENTORY.md`, `API_SPECIFICATION.md`, `DATABASE_ERD.md`, `BLOCKCHAIN_DESIGN.md`, `SMART_CONTRACT_SPEC.md`, `REQUIREMENTS_TRACEABILITY_MATRIX.md`.
 - Báo cáo Phase 1: [`PHASE1_IMPLEMENTATION_REPORT.md`](./docs/PHASE1_IMPLEMENTATION_REPORT.md), [`PHASE1_TEST_RESULTS.md`](./docs/PHASE1_TEST_RESULTS.md).
-- Báo cáo Phase 2: [`PHASE2_IMPLEMENTATION_REPORT.md`](./docs/PHASE2_IMPLEMENTATION_REPORT.md), [`PHASE2_TEST_RESULTS.md`](./docs/PHASE2_TEST_RESULTS.md), [`KNOWN_ISSUES.md`](./docs/KNOWN_ISSUES.md).
+- Báo cáo Phase 2: [`PHASE2_IMPLEMENTATION_REPORT.md`](./docs/PHASE2_IMPLEMENTATION_REPORT.md), [`PHASE2_TEST_RESULTS.md`](./docs/PHASE2_TEST_RESULTS.md).
+- Báo cáo Phase 3: [`PHASE3_IMPLEMENTATION_REPORT.md`](./docs/PHASE3_IMPLEMENTATION_REPORT.md), [`PHASE3_TEST_RESULTS.md`](./docs/PHASE3_TEST_RESULTS.md), [`PRE_PHASE3_AUDIT.md`](./docs/PRE_PHASE3_AUDIT.md), [`STELLAR_DEPLOYMENT_REGISTRY.md`](./docs/STELLAR_DEPLOYMENT_REGISTRY.md), [`KNOWN_ISSUES.md`](./docs/KNOWN_ISSUES.md).

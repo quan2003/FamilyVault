@@ -3,7 +3,7 @@
 > **Hệ quản trị CSDL:** PostgreSQL 16 (Dockerized)  
 > **ORM:** Prisma (`apps/backend/prisma/schema.prisma`)  
 > **Quy ước tiền tệ:** Toàn bộ số tiền `VND` lưu bằng **`BIGINT` (Int64)** (không dùng `FLOAT`/`DOUBLE`). Tỷ giá FX lưu bằng `DECIMAL(18, 6)` chỉ dùng tại thời điểm quy đổi quote.  
-> **Tổng số bảng:** **20 bảng Phase 2** (nâng cấp từ 19 bảng Phase 1 bằng cách bổ sung `recovery_codes` cho bảo mật khôi phục tài khoản thay thế hoàn toàn OTP SMS) + **4 bảng mở rộng Phase 6** (`healthcare_products`, `cart_items`, `purchase_requests`, `orders`).
+> **Tổng số bảng:** **23 bảng Phase 3** (nâng cấp từ 20 bảng Phase 2 bằng việc bổ sung `vault_attachments`, `fund_transfer_votes`, `contract_deployments`, cộng các trường & enum `VaultBackingType`, `FinancialExecutionStatus`, `CANCELLED`/`APPROVED`, `TOGGLE_SUBFUND`) + **4 bảng mở rộng Phase 6** (`healthcare_products`, `cart_items`, `purchase_requests`, `orders`).
 
 ---
 
@@ -78,7 +78,8 @@ erDiagram
    - `id` (`UUID`, PK), `name` (`VARCHAR(100)`, NOT NULL)
    - `created_by_user_id` (`UUID`, FK -> `users.id`)
    - `stellar_vault_public_key` (`VARCHAR(56)`, UNIQUE, NOT NULL)
-   - `soroban_contract_id` (`VARCHAR(64)`, NOT NULL)
+   - `soroban_contract_id` (`VARCHAR(64)`, NOT NULL), `contract_version` (`VARCHAR(16)`, DEFAULT `'2.0.0'`)
+   - `backing_type` (`ENUM('ONCHAIN_FVND_BACKED', 'SIMULATED_OFFCHAIN_DEMO')`, DEFAULT `'ONCHAIN_FVND_BACKED'`)
    - `status` (`ENUM('ACTIVE', 'FROZEN', 'ARCHIVED')`, DEFAULT `'ACTIVE'`)
    - `created_at`, `updated_at` (`TIMESTAMPTZ`)
 
@@ -179,7 +180,9 @@ erDiagram
     - `required_approvals` (`INT`, NOT NULL, DEFAULT `0`), `requires_contributor_approval` (`BOOLEAN`, DEFAULT `false`)
     - `eligible_approver_ids_snapshot` (`JSONB`, NOT NULL — danh sách người có quyền duyệt tại lúc gửi, trừ người đề xuất)
     - `rules_version` (`INT`, NOT NULL)
-    - `status` (`ENUM('PENDING_APPROVAL', 'APPROVED_EXECUTING', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'FAILED', 'BLOCKED')`, NOT NULL)
+    - `status` (`ENUM('PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'FAILED', 'BLOCKED')`, NOT NULL)
+    - `execution_status` (`ENUM('NOT_STARTED', 'RESERVED', 'SUBMITTING', 'PENDING_CONFIRMATION', 'CONFIRMED', 'FAILED', 'RECONCILIATION_REQUIRED')`, DEFAULT `'NOT_STARTED'`)
+    - `stellar_tx_hash` (`VARCHAR(64)`, NULLABLE), `attachment_id` (`UUID`, NULLABLE), `recipient_stellar_address` (`VARCHAR(56)`, NULLABLE)
     - `blocked_reason` (`VARCHAR(255)`, NULLABLE)
     - `idempotency_key` (`UUID`, UNIQUE, NOT NULL)
     - `expires_at` (`TIMESTAMPTZ`, NULLABLE), `resolved_at` (`TIMESTAMPTZ`, NULLABLE), `created_at` (`TIMESTAMPTZ`)
@@ -189,11 +192,9 @@ erDiagram
     - `decision` (`ENUM('APPROVE', 'REJECT')`, NOT NULL), `comment` (`TEXT`, NULLABLE), `voted_at` (`TIMESTAMPTZ`)
     - Unique index: `(spend_request_id, approver_user_id)`
 
-15. **`fund_transfers`**
-    - `id` (`UUID`, PK), `vault_id` (`UUID`, FK -> `family_vaults.id`), `from_sub_fund_id` (`UUID`, FK), `to_sub_fund_id` (`UUID`, FK)
-    - `requester_user_id` (`UUID`, FK -> `users.id`), `amount_vnd` (`BIGINT`, NOT NULL, `CHECK > 0`), `reason` (`VARCHAR(255)`, NOT NULL)
-    - `status` (`ENUM('PENDING_APPROVAL', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'FAILED')`, NOT NULL)
-    - `idempotency_key` (`UUID`, UNIQUE, NOT NULL), `expires_at` (`TIMESTAMPTZ`, NULLABLE), `created_at` (`TIMESTAMPTZ`)
+15. **`fund_transfers`** & **`fund_transfer_votes`** *(Bảng 21)*
+    - `fund_transfers`: `id` (`UUID`, PK), `vault_id`, `from_sub_fund_id`, `to_sub_fund_id`, `requester_user_id`, `amount_vnd` (`BIGINT`, `CHECK > 0`), `reason`, `required_approvals`, `requires_contributor_approval`, `eligible_approver_ids_snapshot` (`JSONB`), `rules_version`, `status` (`SpendStatus`), `execution_status` (`FinancialExecutionStatus`), `stellar_tx_hash`, `idempotency_key` (`UUID`, UNIQUE), `expires_at`, `resolved_at`, `executed_at`, `created_at`.
+    - `fund_transfer_votes`: `id` (`UUID`, PK), `transfer_id` (FK -> `fund_transfers.id`), `voter_user_id`, `decision` (`VoteDecision`), `comment`, `voted_at`. Unique `(transfer_id, voter_user_id)`.
 
 16. **`transactions`** *(Sổ cái thống nhất cho màn hình Lịch sử & Báo cáo)*
     - `id` (`UUID`, PK), `vault_id` (`UUID`, FK -> `family_vaults.id`), `sub_fund_id` (`UUID`, FK -> `sub_funds.id`, NULLABLE)
@@ -236,6 +237,14 @@ erDiagram
     - `ip_address` (`VARCHAR(45)`), `user_agent` (`VARCHAR(255)`), `tx_hash` (`VARCHAR(64)`, NULLABLE)
     - `created_at` (`TIMESTAMPTZ`, NOT NULL DEFAULT `NOW()`)
     - Index: `(vault_id, created_at DESC)`, `(actor_user_id, created_at DESC)`
+
+### 2.6. Nhóm Chứng từ & Registry Hợp đồng Phase 3 (`vault_attachments`, `contract_deployments`)
+
+20. **`vault_attachments`** *(Bảng 22 — Lưu trữ chứng từ hóa đơn cục bộ có cách ly theo Vault)*
+    - `id` (`UUID`, PK), `vault_id` (FK -> `family_vaults.id`), `uploaded_by_user_id` (FK -> `users.id`)
+    - `file_name` (`VARCHAR(255)`), `mime_type` (`VARCHAR(60)`), `size_bytes` (`INT`), `storage_path` (`TEXT`), `sha256_hex` (`VARCHAR(64)`), `created_at` (`TIMESTAMPTZ`).
+21. **`contract_deployments`** *(Bảng 23 — Registry theo dõi Stellar Asset, SAC và phiên bản Contract)*
+    - `id` (`UUID`, PK), `network` (`StellarNetwork`), `asset_code`, `asset_issuer`, `sac_contract_id`, `contract_version`, `contract_id` (`UNIQUE`), `wasm_hash`, `deploy_tx_hash`, `is_active`, `notes`, `deployed_at`.
 
 > [!NOTE]
 > **Mở rộng Phase 6 (Healthcare Marketplace):** Sẽ bổ sung 4 bảng `healthcare_products`, `cart_items`, `purchase_requests`, `orders` liên kết khóa ngoại trực tiếp tới `family_vaults` và `spend_requests` để bảo đảm mọi đơn hàng đều đi qua đồng thuận `2/3` và `FamilyVaultContract`.

@@ -147,6 +147,34 @@ class RecentActivityItem {
   }
 }
 
+class VaultRulesSummary {
+  const VaultRulesSummary({
+    required this.perTxLimitVnd,
+    required this.familyMonthlyLimitVnd,
+    required this.emergencyPerTxLimitVnd,
+    required this.emergencyMonthlyLimitVnd,
+    required this.largeSpendThresholdVnd,
+  });
+
+  final int perTxLimitVnd;
+  final int familyMonthlyLimitVnd;
+  final int emergencyPerTxLimitVnd;
+  final int emergencyMonthlyLimitVnd;
+  final int largeSpendThresholdVnd;
+
+  factory VaultRulesSummary.fromJson(Map<String, dynamic> json) {
+    return VaultRulesSummary(
+      perTxLimitVnd: parseBigIntVnd(json['perTxLimitVnd']),
+      familyMonthlyLimitVnd: parseBigIntVnd(json['familyMonthlyLimitVnd']),
+      emergencyPerTxLimitVnd: parseBigIntVnd(json['emergencyPerTxLimitVnd']),
+      emergencyMonthlyLimitVnd: parseBigIntVnd(
+        json['emergencyMonthlyLimitVnd'],
+      ),
+      largeSpendThresholdVnd: parseBigIntVnd(json['largeSpendThresholdVnd']),
+    );
+  }
+}
+
 class VaultSummary {
   const VaultSummary({
     required this.vaultId,
@@ -154,13 +182,19 @@ class VaultSummary {
     this.vaultDescription,
     required this.stellarVaultPublicKey,
     required this.sorobanContractId,
+    required this.isOnChainBacked,
     required this.hasConfirmedOnChain,
     required this.totalAssetsVnd,
     required this.lockedPendingVnd,
     required this.availableBalanceVnd,
     required this.canContribute,
     required this.canRequestSpend,
+    required this.canApprove,
+    required this.canEmergencySpend,
     required this.canManageMembers,
+    this.rules,
+    required this.familySpentThisMonthVnd,
+    required this.emergencySpentThisMonthVnd,
     required this.subFunds,
     required this.pendingApprovalsCount,
     required this.unreadNotificationsCount,
@@ -172,13 +206,19 @@ class VaultSummary {
   final String? vaultDescription;
   final String stellarVaultPublicKey;
   final String sorobanContractId;
+  final bool isOnChainBacked;
   final bool hasConfirmedOnChain;
   final int totalAssetsVnd;
   final int lockedPendingVnd;
   final int availableBalanceVnd;
   final bool canContribute;
   final bool canRequestSpend;
+  final bool canApprove;
+  final bool canEmergencySpend;
   final bool canManageMembers;
+  final VaultRulesSummary? rules;
+  final int familySpentThisMonthVnd;
+  final int emergencySpentThisMonthVnd;
   final List<SubFundSummary> subFunds;
   final int pendingApprovalsCount;
   final int unreadNotificationsCount;
@@ -191,6 +231,9 @@ class VaultSummary {
     final vault = json['vault'] as Map<String, dynamic>;
     final balances = json['balances'] as Map<String, dynamic>;
     final member = json['currentMember'] as Map<String, dynamic>;
+    final rulesJson = json['rules'] as Map<String, dynamic>?;
+    final monthlyJson =
+        (json['monthlyStats'] as Map<String, dynamic>?) ?? const {};
     final subFundsList = (json['subFunds'] as List<dynamic>)
         .map((e) => SubFundSummary.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -204,13 +247,23 @@ class VaultSummary {
       vaultDescription: vault['description'] as String?,
       stellarVaultPublicKey: vault['stellarVaultPublicKey'] as String,
       sorobanContractId: vault['sorobanContractId'] as String,
+      isOnChainBacked: (vault['isOnChainBacked'] as bool?) ?? true,
       hasConfirmedOnChain: (vault['hasConfirmedOnChain'] as bool?) ?? false,
       totalAssetsVnd: parseBigIntVnd(balances['totalAssetsVnd']),
       lockedPendingVnd: parseBigIntVnd(balances['lockedPendingVnd']),
       availableBalanceVnd: parseBigIntVnd(balances['availableBalanceVnd']),
       canContribute: (member['canContribute'] as bool?) ?? false,
       canRequestSpend: (member['canRequestSpend'] as bool?) ?? false,
+      canApprove: (member['canApprove'] as bool?) ?? false,
+      canEmergencySpend: (member['canEmergencySpend'] as bool?) ?? false,
       canManageMembers: (member['canManageMembers'] as bool?) ?? false,
+      rules: rulesJson != null ? VaultRulesSummary.fromJson(rulesJson) : null,
+      familySpentThisMonthVnd: parseBigIntVnd(
+        monthlyJson['familySpentThisMonthVnd'],
+      ),
+      emergencySpentThisMonthVnd: parseBigIntVnd(
+        monthlyJson['emergencySpentThisMonthVnd'],
+      ),
       subFunds: subFundsList,
       pendingApprovalsCount: (json['pendingApprovalsCount'] as int?) ?? 0,
       unreadNotificationsCount: (json['unreadNotificationsCount'] as int?) ?? 0,

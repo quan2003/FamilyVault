@@ -12,7 +12,6 @@ import '../../../core/widgets/fv_state_view.dart';
 import '../../../core/widgets/fv_status_badge.dart';
 import '../../../core/widgets/fv_sub_fund_card.dart';
 import '../../../core/widgets/fv_text_field.dart';
-import '../../../l10n/app_localizations.dart';
 import '../data/vault_repository.dart';
 import '../domain/vault_models.dart';
 import 'vault_provider.dart';
@@ -123,7 +122,6 @@ class _SubFundDetailScreenState extends ConsumerState<SubFundDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     final summary = ref.watch(vaultDashboardProvider).summary;
 
     if (_loading) {
@@ -407,11 +405,13 @@ class _SubFundDetailScreenState extends ConsumerState<SubFundDetailScreen> {
             const SizedBox(height: 18),
             FvPrimaryButton(
               label: 'Gửi yêu cầu chi từ quỹ này',
-              onPressed: () {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(l10n.phase3SpendNotice)));
-              },
+              onPressed:
+                  (summary?.canRequestSpend == true ||
+                      summary?.canEmergencySpend == true)
+                  ? () => context.push(
+                      '/vault/${widget.vaultId}/spend/request?subFundId=${widget.subFundId}',
+                    )
+                  : null,
             ),
             const SizedBox(height: 10),
             FvSecondaryButton(

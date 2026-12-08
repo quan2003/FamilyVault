@@ -1,0 +1,834 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Headers,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { ProposalStatus, ProposalType, SubFundCategory, VoteDecision } from '@prisma/client';
+import { IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import * as crypto from 'crypto';
+import { VaultMemberGuard } from '../../common/guards/vault-member.guard';
+import { AuditService } from '../audit/audit.service';
+import { AuthModule } from '../auth/auth.module';
+import { AuthService } from '../auth/auth.service';
+import { CurrentUser, JwtUserPayload } from '../auth/current-user.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { BlockchainModule } from '../blockchain/blockchain.module';
+import { BlockchainService } from '../blockchain/blockchain.service';
+import { NotificationsModule, NotificationsService } from '../notifications/notifications.module';
+import { PrismaService } from '../prisma/prisma.module';
+
+const SUB_FUND_ORDER: SubFundCategory[] = [
+  SubFundCategory.LIVING,
+  SubFundCategory.EDUCATION,
+  SubFundCategory.HEALTHCARE,
+  SubFundCategory.EMERGENCY,
+  SubFundCategory.SAVINGS,
+];
+
+export class CreateRuleProposalDto {
+  @ApiProperty({ enum: ProposalType })
+  @IsEnum(ProposalType)
+  proposalType!: ProposalType;
+
+  @ApiProperty({ example: 'Điều chỉnh hạn mức chi tiêu thường lên 800.000 đ/giao dịch' })
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng nhập tóm tắt đề xuất.' })
+  @MaxLength(255)
+  summaryText!: string;
+
+  @ApiProperty({ description: 'JSON payload matching proposalType' })
+  @IsObject()
+  proposedPayload!: Record<string, unknown>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  reauthToken?: string;
+}
+
+export class VoteRuleProposalDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  reauthToken?: string;
+}
+
+@Injectable()
+export class GovernanceService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly blockchainService: BlockchainService,
+    private readonly notificationsService: NotificationsService,
+    private readonly auditService: AuditService,
+    private readonly authService: AuthService,
+  ) {}
+
+  async getVaultRulesOverview(vaultId: string) {
+    const [vault, rules, subFunds, members, proposals, historyLogs] = await Promise.all([
+      this.prisma.familyVault.findUnique({ where: { id: vaultId } }),
+      this.prisma.vaultRule.findUnique({ where: { vaultId } }),
+      this.prisma.subFund.findMany({ where: { vaultId } }),
+      this.prisma.vaultMember.findMany({
+        where: { vaultId, status: 'ACTIVE' },
+        include: { user: { select: { id: true, fullName: true, email: true, locationRegion: true } } },
+        orderBy: { joinedAt: 'asc' },
+      }),
+      this.prisma.ruleChangeProposal.findMany({
+        where: { vaultId },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+        include: {
+          proposer: { select: { id: true, fullName: true } },
+          votes: { include: { voter: { select: { id: true, fullName: true } } } },
+        },
+      }),
+      this.prisma.auditLog.findMany({
+        where: {
+          vaultId,
+          action: {
+            in: [
+              'VAULT_CREATED',
+              'RULE_PROPOSAL_CREATED',
+              'RULE_PROPOSAL_EXECUTED',
+              'MEMBER_JOINED_VIA_INVITE',
+            ],
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+    ]);
+
+    if (!vault || !rules) {
+      throw new NotFoundException({ code: 'VAULT_NOT_FOUND', message: 'Không tìm thấy quỹ.' });
+    }
+
+    const orderedSubFunds = SUB_FUND_ORDER.map((c) => subFunds.find((s) => s.category === c)).filter(
+      (s): s is NonNullable<typeof s> => Boolean(s),
+    );
+
+    return {
+      vaultId,
+      rules: {
+        perTxLimitVnd: rules.perTxLimitVnd.toString(),
+        familyMonthlyLimitVnd: rules.familyMonthlyLimitVnd.toString(),
+        emergencyPerTxLimitVnd: rules.emergencyPerTxLimitVnd.toString(),
+        emergencyMonthlyLimitVnd: rules.emergencyMonthlyLimitVnd.toString(),
+        largeSpendThresholdVnd: rules.largeSpendThresholdVnd.toString(),
+        approvalTtlHours: rules.approvalTtlHours,
+        accountingTimezone: rules.accountingTimezone,
+        version: rules.version,
+        updatedAt: rules.updatedAt,
+      },
+      subFunds: orderedSubFunds.map((s) => ({
+        id: s.id,
+        category: s.category,
+        name: s.name,
+        isActive: s.isActive,
+        balanceVnd: s.balanceVnd.toString(),
+        lockedPendingVnd: s.lockedPendingVnd.toString(),
+        monthlyLimitVnd: s.monthlyLimitVnd?.toString() ?? null,
+        defaultAllocationPct: s.defaultAllocationPct,
+      })),
+      members: members.map((m) => ({
+        memberId: m.id,
+        userId: m.userId,
+        fullName: m.user.fullName,
+        email: m.user.email,
+        displayRole: m.displayRole,
+        isPrimaryContributor: m.isPrimaryContributor,
+        canContribute: m.canContribute,
+        canRequestSpend: m.canRequestSpend,
+        canApprove: m.canApprove,
+        canEmergencySpend: m.canEmergencySpend,
+        canManageMembers: m.canManageMembers,
+      })),
+      proposals: proposals.map((p) => ({
+        id: p.id,
+        proposalType: p.proposalType,
+        summaryText: p.summaryText,
+        proposedPayload: p.proposedPayload,
+        proposerUserId: p.proposerUserId,
+        proposerName: p.proposer.fullName,
+        eligibleApproverIds: (p.eligibleApproverIdsSnapshot as string[]) ?? [],
+        rulesVersion: p.rulesVersion,
+        requiredVotes: p.requiredVotes,
+        approveCount: p.votes.filter((v) => v.decision === 'APPROVE').length,
+        rejectCount: p.votes.filter((v) => v.decision === 'REJECT').length,
+        status: p.status,
+        executionStatus: p.executionStatus,
+        stellarTxHash: p.stellarTxHash,
+        explorerUrl: this.blockchainService.getExplorerTxUrl(p.stellarTxHash),
+        expiresAt: p.expiresAt,
+        resolvedAt: p.resolvedAt,
+        createdAt: p.createdAt,
+        votes: p.votes.map((v) => ({
+          voterUserId: v.voterUserId,
+          voterName: v.voter.fullName,
+          decision: v.decision,
+          reason: v.reason,
+          votedAt: v.votedAt,
+        })),
+      })),
+      history: historyLogs,
+    };
+  }
+
+  async createRuleProposal(
+    userId: string,
+    vaultId: string,
+    dto: CreateRuleProposalDto,
+    reauthHeader?: string,
+  ) {
+    await this.authService.verifyReauthToken(userId, dto.reauthToken || reauthHeader);
+
+    const [vault, rules, members, subFunds, userKey] = await Promise.all([
+      this.prisma.familyVault.findUnique({ where: { id: vaultId } }),
+      this.prisma.vaultRule.findUnique({ where: { vaultId } }),
+      this.prisma.vaultMember.findMany({ where: { vaultId, status: 'ACTIVE' } }),
+      this.prisma.subFund.findMany({ where: { vaultId } }),
+      this.prisma.custodialKey.findUnique({
+        where: { ownerType_ownerId: { ownerType: 'USER', ownerId: userId } },
+      }),
+    ]);
+
+    if (!vault || !rules || !userKey) {
+      throw new NotFoundException({ code: 'VAULT_NOT_FOUND', message: 'Không tìm thấy quỹ.' });
+    }
+    const proposer = members.find((m) => m.userId === userId);
+    if (!proposer) {
+      throw new ForbiddenException({ code: 'NOT_VAULT_MEMBER', message: 'Không phải thành viên quỹ.' });
+    }
+    if (vault.backingType === 'SIMULATED_OFFCHAIN_DEMO' || vault.sorobanContractId === 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER') {
+      throw new BadRequestException({
+        code: 'SIMULATED_SEED_VAULT_NO_ONCHAIN_FVND',
+        message: 'Quỹ mẫu off-chain không hỗ trợ đồng bộ quy tắc lên Soroban Testnet.',
+      });
+    }
+
+    const eligibleApprovers = members.filter((m) => m.userId !== userId && m.canApprove);
+    if (eligibleApprovers.length === 0) {
+      throw new BadRequestException({
+        code: 'INSUFFICIENT_APPROVERS',
+        message: 'Cần ít nhất 1 thành viên khác có quyền phê duyệt để đề xuất thay đổi quy tắc.',
+      });
+    }
+
+    const validation = await this.validateAndBuildOnChainSpec(
+      vaultId,
+      userId,
+      dto.proposalType,
+      dto.proposedPayload,
+      rules,
+      members,
+      subFunds,
+    );
+
+    const proposalId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + rules.approvalTtlHours * 3600 * 1000);
+
+    const chainRes = await this.blockchainService.proposeRuleUpdateOnChain({
+      contractId: vault.sorobanContractId,
+      vaultId,
+      proposalId,
+      proposerUserId: userId,
+      proposerPublicKey: userKey.stellarPublicKey,
+      ...validation.onChainSpec,
+    });
+
+    if (chainRes.status !== 'CONFIRMED') {
+      throw new BadRequestException({
+        code: 'SOROBAN_RULE_PROPOSAL_FAILED',
+        message: `Không thể tạo đề xuất quy tắc trên Soroban: ${chainRes.errorMessage ?? chainRes.status}`,
+      });
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const p = await tx.ruleChangeProposal.create({
+        data: {
+          id: proposalId,
+          vaultId,
+          proposerUserId: userId,
+          proposalType: dto.proposalType,
+          summaryText: dto.summaryText.trim(),
+          proposedPayload: dto.proposedPayload as never,
+          eligibleApproverIdsSnapshot: eligibleApprovers.map((m) => m.userId),
+          rulesVersion: rules.version,
+          requiredVotes: eligibleApprovers.length, // 100% consensus per OD-07
+          status: 'PENDING',
+          executionStatus: 'RESERVED',
+          stellarTxHash: chainRes.txHash,
+          expiresAt,
+        },
+      });
+      await this.notificationsService.notifyVaultMembers(
+        vaultId,
+        {
+          notifType: 'RULE_PROPOSAL_CREATED',
+          title: 'Đề xuất thay đổi quy tắc gia đình (cần 100% đồng thuận)',
+          body: dto.summaryText.trim(),
+          deepLinkRoute: '/family/rules',
+          excludeUserId: userId,
+        },
+        tx,
+      );
+      await this.auditService.log(
+        {
+          vaultId,
+          actorUserId: userId,
+          action: 'RULE_PROPOSAL_CREATED',
+          entityType: 'RULE_CHANGE_PROPOSAL',
+          entityId: proposalId,
+          txHash: chainRes.txHash,
+          afterState: { proposalType: dto.proposalType, payload: dto.proposedPayload },
+        },
+        tx,
+      );
+      return p;
+    });
+
+    return {
+      proposalId: created.id,
+      status: created.status,
+      requiredVotes: created.requiredVotes,
+      stellarTxHash: created.stellarTxHash,
+    };
+  }
+
+  async voteRuleProposal(
+    userId: string,
+    vaultId: string,
+    proposalId: string,
+    decision: VoteDecision,
+    dto: VoteRuleProposalDto,
+    reauthHeader?: string,
+  ) {
+    if (decision === VoteDecision.APPROVE) {
+      await this.authService.verifyReauthToken(userId, dto.reauthToken || reauthHeader);
+    }
+
+    const [prop, voterMember, voterKey] = await Promise.all([
+      this.prisma.ruleChangeProposal.findUnique({
+        where: { id: proposalId },
+        include: { vault: true, votes: true },
+      }),
+      this.prisma.vaultMember.findUnique({
+        where: { vaultId_userId: { vaultId, userId } },
+      }),
+      this.prisma.custodialKey.findUnique({
+        where: { ownerType_ownerId: { ownerType: 'USER', ownerId: userId } },
+      }),
+    ]);
+
+    if (!prop || prop.vaultId !== vaultId) {
+      throw new NotFoundException({ code: 'PROPOSAL_NOT_FOUND', message: 'Không tìm thấy đề xuất quy tắc.' });
+    }
+    if (prop.proposerUserId === userId) {
+      throw new ForbiddenException({ code: 'SELF_APPROVAL_FORBIDDEN', message: 'Không được tự duyệt đề xuất của chính mình.' });
+    }
+    if (!voterMember || voterMember.status !== 'ACTIVE' || !voterMember.canApprove || !voterKey) {
+      throw new ForbiddenException({ code: 'APPROVER_UNAUTHORIZED', message: 'Bạn không có quyền phê duyệt.' });
+    }
+    if (prop.status !== 'PENDING') {
+      throw new BadRequestException({ code: 'PROPOSAL_NOT_PENDING', message: 'Đề xuất không còn chờ duyệt.' });
+    }
+    if (prop.expiresAt <= new Date()) {
+      await this.prisma.ruleChangeProposal.update({
+        where: { id: proposalId },
+        data: { status: 'EXPIRED', executionStatus: 'NOT_STARTED', resolvedAt: new Date() },
+      });
+      throw new BadRequestException({ code: 'PROPOSAL_EXPIRED', message: 'Đề xuất đã hết hạn 24 giờ.' });
+    }
+    if (prop.votes.some((v) => v.voterUserId === userId)) {
+      throw new ConflictException({ code: 'DUPLICATE_VOTE', message: 'Bạn đã bỏ phiếu cho đề xuất này.' });
+    }
+
+    const chainVote = await this.blockchainService.voteRuleUpdateOnChain({
+      contractId: prop.vault.sorobanContractId,
+      vaultId,
+      proposalId,
+      voterUserId: userId,
+      voterPublicKey: voterKey.stellarPublicKey,
+      approve: decision === VoteDecision.APPROVE,
+    });
+    if (chainVote.status !== 'CONFIRMED') {
+      throw new BadRequestException({
+        code: 'SOROBAN_RULE_VOTE_FAILED',
+        message: `Phiếu bầu quy tắc không thành công: ${chainVote.errorMessage ?? chainVote.status}`,
+      });
+    }
+
+    const updatedStatus = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM rule_change_proposals WHERE id = ${proposalId}::uuid FOR UPDATE`;
+      await tx.ruleChangeVote.create({
+        data: {
+          proposalId,
+          voterUserId: userId,
+          decision,
+          reason: dto.reason?.trim() ?? null,
+        },
+      });
+      const votes = await tx.ruleChangeVote.findMany({ where: { proposalId } });
+      const approveCount = votes.filter((v) => v.decision === 'APPROVE').length;
+
+      let nextStatus: ProposalStatus = 'PENDING';
+      if (decision === VoteDecision.REJECT) {
+        nextStatus = 'REJECTED';
+      } else if (approveCount >= prop.requiredVotes) {
+        nextStatus = 'APPROVED';
+      }
+
+      await tx.ruleChangeProposal.update({
+        where: { id: proposalId },
+        data: {
+          status: nextStatus,
+          executionStatus: nextStatus === 'REJECTED' ? 'NOT_STARTED' : prop.executionStatus,
+          resolvedAt: nextStatus !== 'PENDING' ? new Date() : null,
+        },
+      });
+      return nextStatus;
+    });
+
+    if (updatedStatus === 'APPROVED') {
+      const chainExec = await this.blockchainService.executeRuleUpdateOnChain({
+        contractId: prop.vault.sorobanContractId,
+        vaultId,
+        proposalId,
+      });
+      if (chainExec.status === 'CONFIRMED') {
+        await this.applyRuleProposalToDb(
+          vaultId,
+          proposalId,
+          userId,
+          chainExec.txHash,
+        );
+      }
+    }
+
+    return this.getVaultRulesOverview(vaultId);
+  }
+
+  private async validateAndBuildOnChainSpec(
+    vaultId: string,
+    proposerUserId: string,
+    type: ProposalType,
+    payload: Record<string, unknown>,
+    currentRules: {
+      perTxLimitVnd: bigint;
+      familyMonthlyLimitVnd: bigint;
+      emergencyPerTxLimitVnd: bigint;
+      emergencyMonthlyLimitVnd: bigint;
+      largeSpendThresholdVnd: bigint;
+      approvalTtlHours: number;
+      version: number;
+    },
+    members: Array<{
+      id: string;
+      userId: string;
+      isPrimaryContributor: boolean;
+      canContribute: boolean;
+      canRequestSpend: boolean;
+      canApprove: boolean;
+      canEmergencySpend: boolean;
+      canManageMembers: boolean;
+      status: string;
+    }>,
+    subFunds: Array<{
+      id: string;
+      category: SubFundCategory;
+      isActive: boolean;
+      balanceVnd: bigint;
+      lockedPendingVnd: bigint;
+      monthlyLimitVnd: bigint | null;
+      defaultAllocationPct: number;
+    }>,
+  ) {
+    const memberKeys = await this.prisma.custodialKey.findMany({
+      where: { ownerType: 'USER', ownerId: { in: members.map((m) => m.userId) } },
+    });
+    const keyMap = new Map(memberKeys.map((k) => [k.ownerId, k.stellarPublicKey]));
+
+    const onChainRules = {
+      perTxLimitVnd: currentRules.perTxLimitVnd,
+      familyMonthlyLimitVnd: currentRules.familyMonthlyLimitVnd,
+      emergencyPerTxLimitVnd: currentRules.emergencyPerTxLimitVnd,
+      emergencyMonthlyLimitVnd: currentRules.emergencyMonthlyLimitVnd,
+      largeSpendThresholdVnd: currentRules.largeSpendThresholdVnd,
+      approvalTtlHours: currentRules.approvalTtlHours,
+      version: currentRules.version,
+    };
+
+    const orderedSubFunds = SUB_FUND_ORDER.map((cat) => subFunds.find((s) => s.category === cat)!);
+    let hasRulesUpdate = false;
+    let hasMembersUpdate = false;
+    let hasActiveFundsUpdate = false;
+    let hasMonthlyLimitsUpdate = false;
+    const updatedActiveFunds = orderedSubFunds.map((s) => s.isActive);
+    const updatedMonthlyLimits = orderedSubFunds.map((s) => s.monthlyLimitVnd ?? 0n);
+
+    let updatedMembers = members.map((m) => ({
+      userId: m.userId,
+      stellarPublicKey: keyMap.get(m.userId)!,
+      canContribute: m.canContribute,
+      canRequestSpend: m.canRequestSpend,
+      canApprove: m.canApprove,
+      canEmergencySpend: m.canEmergencySpend,
+      isPrimaryContributor: m.isPrimaryContributor,
+      active: m.status === 'ACTIVE',
+    }));
+
+    if (type === 'UPDATE_LIMITS') {
+      hasRulesUpdate = true;
+      if (payload.perTxLimitVnd !== undefined) {
+        onChainRules.perTxLimitVnd = BigInt(String(payload.perTxLimitVnd));
+      }
+      if (payload.familyMonthlyLimitVnd !== undefined) {
+        onChainRules.familyMonthlyLimitVnd = BigInt(String(payload.familyMonthlyLimitVnd));
+      }
+      if (payload.emergencyPerTxLimitVnd !== undefined) {
+        onChainRules.emergencyPerTxLimitVnd = BigInt(String(payload.emergencyPerTxLimitVnd));
+      }
+      if (payload.emergencyMonthlyLimitVnd !== undefined) {
+        onChainRules.emergencyMonthlyLimitVnd = BigInt(String(payload.emergencyMonthlyLimitVnd));
+      }
+      if (payload.largeSpendThresholdVnd !== undefined) {
+        onChainRules.largeSpendThresholdVnd = BigInt(String(payload.largeSpendThresholdVnd));
+      }
+      if (
+        onChainRules.perTxLimitVnd < 0n ||
+        onChainRules.familyMonthlyLimitVnd < 0n ||
+        onChainRules.emergencyPerTxLimitVnd < 0n ||
+        onChainRules.emergencyMonthlyLimitVnd < 0n ||
+        onChainRules.largeSpendThresholdVnd < 0n
+      ) {
+        throw new BadRequestException({ code: 'INVALID_LIMIT', message: 'Hạn mức không được âm.' });
+      }
+      const sfLimits = payload.subFundMonthlyLimits as Record<string, string | null> | undefined;
+      if (sfLimits) {
+        hasMonthlyLimitsUpdate = true;
+        SUB_FUND_ORDER.forEach((cat, idx) => {
+          const val = sfLimits[cat];
+          if (val !== undefined) {
+            updatedMonthlyLimits[idx] = val === null ? 0n : BigInt(String(val));
+            if (updatedMonthlyLimits[idx] < 0n) {
+              throw new BadRequestException({ code: 'INVALID_LIMIT', message: 'Hạn mức quỹ không được âm.' });
+            }
+          }
+        });
+      }
+    } else if (type === 'UPDATE_ALLOCATION') {
+      const pcts = payload.allocations as Record<string, number> | undefined;
+      if (!pcts) {
+        throw new BadRequestException({ code: 'MISSING_ALLOCATIONS', message: 'Thiếu tỷ lệ phân bổ.' });
+      }
+      let sum = 0;
+      for (const sf of orderedSubFunds) {
+        const val = Number(pcts[sf.category] ?? sf.defaultAllocationPct);
+        if (!Number.isInteger(val) || val < 0 || val > 100) {
+          throw new BadRequestException({ code: 'INVALID_ALLOCATION_PCT', message: 'Tỷ lệ phải là số nguyên 0..100.' });
+        }
+        if (val > 0 && !sf.isActive) {
+          throw new BadRequestException({ code: 'INACTIVE_SUBFUND', message: 'Không thể phân bổ vào quỹ đang tắt.' });
+        }
+        sum += val;
+      }
+      if (sum !== 100) {
+        throw new BadRequestException({ code: 'INVALID_ALLOCATION_PCT_SUM', message: 'Tổng tỷ lệ phải bằng chính xác 100%.' });
+      }
+    } else if (type === 'TOGGLE_SUBFUND') {
+      hasActiveFundsUpdate = true;
+      const cat = String(payload.category) as SubFundCategory;
+      const targetActive = Boolean(payload.isActive);
+      const idx = SUB_FUND_ORDER.indexOf(cat);
+      if (idx < 0) {
+        throw new BadRequestException({ code: 'INVALID_CATEGORY', message: 'Loại quỹ không hợp lệ.' });
+      }
+      const sf = orderedSubFunds[idx];
+      if (!targetActive && (sf.balanceVnd > 0n || sf.lockedPendingVnd > 0n)) {
+        throw new BadRequestException({
+          code: 'CANNOT_DEACTIVATE_FUNDED_SUBFUND',
+          message: 'Không thể vô hiệu hóa quỹ còn số dư hoặc giao dịch đang giữ chỗ.',
+        });
+      }
+      updatedActiveFunds[idx] = targetActive;
+      if (!updatedActiveFunds.some(Boolean)) {
+        throw new BadRequestException({ code: 'NO_ACTIVE_SUBFUND', message: 'Phải giữ ít nhất 1 quỹ đang hoạt động.' });
+      }
+    } else if (type === 'UPDATE_PERMISSIONS') {
+      hasMembersUpdate = true;
+      const targetUserId = String(payload.targetUserId ?? '');
+      const idx = updatedMembers.findIndex((m) => m.userId === targetUserId);
+      if (idx < 0) {
+        throw new BadRequestException({ code: 'MEMBER_NOT_FOUND', message: 'Không tìm thấy thành viên.' });
+      }
+      if (payload.canContribute !== undefined) updatedMembers[idx].canContribute = Boolean(payload.canContribute);
+      if (payload.canRequestSpend !== undefined) updatedMembers[idx].canRequestSpend = Boolean(payload.canRequestSpend);
+      if (payload.canApprove !== undefined) updatedMembers[idx].canApprove = Boolean(payload.canApprove);
+      if (payload.canEmergencySpend !== undefined) updatedMembers[idx].canEmergencySpend = Boolean(payload.canEmergencySpend);
+
+      const remainingApprovers = updatedMembers.filter((m) => m.active && m.canApprove);
+      if (remainingApprovers.length === 0) {
+        throw new BadRequestException({
+          code: 'MIN_ONE_APPROVER_REQUIRED',
+          message: 'Quỹ gia đình phải giữ ít nhất 1 thành viên có quyền phê duyệt.',
+        });
+      }
+    } else if (type === 'TRANSFER_PRIMARY_CONTRIBUTOR') {
+      hasMembersUpdate = true;
+      const targetUserId = String(payload.targetUserId ?? '');
+      const idx = updatedMembers.findIndex((m) => m.userId === targetUserId && m.active);
+      if (idx < 0) {
+        throw new BadRequestException({ code: 'MEMBER_NOT_FOUND', message: 'Không tìm thấy thành viên nhận bàn giao.' });
+      }
+      updatedMembers = updatedMembers.map((m) => ({
+        ...m,
+        isPrimaryContributor: m.userId === targetUserId,
+        canContribute: m.userId === targetUserId ? true : m.canContribute,
+        canApprove: m.userId === targetUserId ? true : m.canApprove,
+      }));
+    } else if (type === 'CONFIRM_LEAVE_VAULT') {
+      hasMembersUpdate = true;
+      const leaverUserId = String(payload.targetUserId ?? proposerUserId);
+      const leaver = updatedMembers.find((m) => m.userId === leaverUserId);
+      if (!leaver) {
+        throw new BadRequestException({ code: 'MEMBER_NOT_FOUND', message: 'Thành viên không thuộc quỹ.' });
+      }
+      const otherPrimary = updatedMembers.some((m) => m.active && m.userId !== leaverUserId && m.isPrimaryContributor);
+      if (leaver.isPrimaryContributor && !otherPrimary) {
+        throw new BadRequestException({
+          code: 'PRIMARY_CONTRIBUTOR_HANDOVER_REQUIRED',
+          message: 'Người đóng góp chính phải bàn giao vai trò trước khi rời quỹ.',
+        });
+      }
+      const pendingSpends = await this.prisma.spendRequest.count({
+        where: { vaultId, requesterUserId: leaverUserId, status: 'PENDING_APPROVAL' },
+      });
+      if (pendingSpends > 0) {
+        throw new BadRequestException({
+          code: 'PENDING_REQUESTS_MUST_BE_SETTLED',
+          message: 'Thành viên còn yêu cầu chi tiêu đang chờ duyệt chưa đối soát xong.',
+        });
+      }
+      updatedMembers = updatedMembers.map((m) =>
+        m.userId === leaverUserId ? { ...m, active: false, canApprove: false, isPrimaryContributor: false } : m,
+      );
+    }
+
+    return {
+      onChainSpec: {
+        hasRulesUpdate,
+        newRules: onChainRules,
+        hasMembersUpdate,
+        updatedMembers,
+        hasActiveFundsUpdate,
+        updatedActiveFunds,
+        hasMonthlyLimitsUpdate,
+        updatedMonthlyLimits,
+      },
+    };
+  }
+
+  private async applyRuleProposalToDb(
+    vaultId: string,
+    proposalId: string,
+    actorUserId: string,
+    txHash: string,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM rule_change_proposals WHERE id = ${proposalId}::uuid FOR UPDATE`;
+      const prop = await tx.ruleChangeProposal.findUnique({ where: { id: proposalId } });
+      if (!prop || prop.executionStatus === 'CONFIRMED') return;
+
+      const payload = prop.proposedPayload as Record<string, unknown>;
+      const curRules = await tx.vaultRule.findUnique({ where: { vaultId } });
+      if (!curRules) return;
+
+      if (prop.proposalType === 'UPDATE_LIMITS') {
+        await tx.vaultRule.update({
+          where: { vaultId },
+          data: {
+            perTxLimitVnd: payload.perTxLimitVnd !== undefined ? BigInt(String(payload.perTxLimitVnd)) : curRules.perTxLimitVnd,
+            familyMonthlyLimitVnd: payload.familyMonthlyLimitVnd !== undefined ? BigInt(String(payload.familyMonthlyLimitVnd)) : curRules.familyMonthlyLimitVnd,
+            emergencyPerTxLimitVnd: payload.emergencyPerTxLimitVnd !== undefined ? BigInt(String(payload.emergencyPerTxLimitVnd)) : curRules.emergencyPerTxLimitVnd,
+            emergencyMonthlyLimitVnd: payload.emergencyMonthlyLimitVnd !== undefined ? BigInt(String(payload.emergencyMonthlyLimitVnd)) : curRules.emergencyMonthlyLimitVnd,
+            largeSpendThresholdVnd: payload.largeSpendThresholdVnd !== undefined ? BigInt(String(payload.largeSpendThresholdVnd)) : curRules.largeSpendThresholdVnd,
+            version: { increment: 1 },
+          },
+        });
+        const sfLimits = payload.subFundMonthlyLimits as Record<string, string | null> | undefined;
+        if (sfLimits) {
+          for (const [cat, val] of Object.entries(sfLimits)) {
+            await tx.subFund.update({
+              where: { vaultId_category: { vaultId, category: cat as SubFundCategory } },
+              data: { monthlyLimitVnd: val === null ? null : BigInt(String(val)) },
+            });
+          }
+        }
+      } else {
+        await tx.vaultRule.update({ where: { vaultId }, data: { version: { increment: 1 } } });
+      }
+
+      if (prop.proposalType === 'UPDATE_ALLOCATION') {
+        const allocs = payload.allocations as Record<string, number>;
+        for (const [cat, pct] of Object.entries(allocs)) {
+          await tx.subFund.update({
+            where: { vaultId_category: { vaultId, category: cat as SubFundCategory } },
+            data: { defaultAllocationPct: Number(pct) },
+          });
+        }
+      } else if (prop.proposalType === 'TOGGLE_SUBFUND') {
+        await tx.subFund.update({
+          where: { vaultId_category: { vaultId, category: String(payload.category) as SubFundCategory } },
+          data: { isActive: Boolean(payload.isActive) },
+        });
+      } else if (prop.proposalType === 'UPDATE_PERMISSIONS') {
+        const targetUserId = String(payload.targetUserId);
+        await tx.vaultMember.update({
+          where: { vaultId_userId: { vaultId, userId: targetUserId } },
+          data: {
+            ...(payload.canContribute !== undefined ? { canContribute: Boolean(payload.canContribute) } : {}),
+            ...(payload.canRequestSpend !== undefined ? { canRequestSpend: Boolean(payload.canRequestSpend) } : {}),
+            ...(payload.canApprove !== undefined ? { canApprove: Boolean(payload.canApprove) } : {}),
+            ...(payload.canEmergencySpend !== undefined ? { canEmergencySpend: Boolean(payload.canEmergencySpend) } : {}),
+            ...(payload.canManageMembers !== undefined ? { canManageMembers: Boolean(payload.canManageMembers) } : {}),
+          },
+        });
+      } else if (prop.proposalType === 'TRANSFER_PRIMARY_CONTRIBUTOR') {
+        const targetUserId = String(payload.targetUserId);
+        await tx.vaultMember.updateMany({
+          where: { vaultId, isPrimaryContributor: true },
+          data: { isPrimaryContributor: false },
+        });
+        await tx.vaultMember.update({
+          where: { vaultId_userId: { vaultId, userId: targetUserId } },
+          data: { isPrimaryContributor: true, canContribute: true, canApprove: true, canManageMembers: true },
+        });
+      } else if (prop.proposalType === 'CONFIRM_LEAVE_VAULT') {
+        const leaverUserId = String(payload.targetUserId ?? prop.proposerUserId);
+        // Never auto-refund assets on member leave (DEC-07)
+        await tx.vaultMember.update({
+          where: { vaultId_userId: { vaultId, userId: leaverUserId } },
+          data: { status: 'LEFT', leftAt: new Date(), isPrimaryContributor: false, canApprove: false },
+        });
+      }
+
+      await tx.ruleChangeProposal.update({
+        where: { id: proposalId },
+        data: { status: 'APPROVED', executionStatus: 'CONFIRMED', stellarTxHash: txHash, resolvedAt: new Date() },
+      });
+
+      await this.auditService.log(
+        {
+          vaultId,
+          actorUserId,
+          action: 'RULE_PROPOSAL_EXECUTED',
+          entityType: 'RULE_CHANGE_PROPOSAL',
+          entityId: proposalId,
+          txHash,
+          beforeState: { rulesVersion: curRules.version },
+          afterState: { rulesVersion: curRules.version + 1, proposalType: prop.proposalType },
+        },
+        tx,
+      );
+
+      await this.notificationsService.notifyVaultMembers(
+        vaultId,
+        {
+          notifType: 'RULE_UPDATED',
+          title: 'Quy tắc / quyền gia đình đã được cập nhật',
+          body: `${prop.summaryText} (Phiên bản v${curRules.version + 1}).`,
+          deepLinkRoute: '/family/rules',
+        },
+        tx,
+      );
+    });
+  }
+}
+
+@ApiTags('Governance & Rules')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, VaultMemberGuard)
+@Controller('vaults/:vaultId')
+export class GovernanceController {
+  constructor(private readonly governanceService: GovernanceService) {}
+
+  @Get('rules')
+  @ApiOperation({ summary: 'Get active rules, member permissions, proposals & change history' })
+  getRules(@Param('vaultId', ParseUUIDPipe) vaultId: string) {
+    return this.governanceService.getVaultRulesOverview(vaultId);
+  }
+
+  @Post('rule-proposals')
+  @ApiOperation({ summary: 'Propose rule/limit/permission/member governance change (100% consensus)' })
+  propose(
+    @CurrentUser() user: JwtUserPayload,
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Headers('x-reauth-token') reauthHeader: string | undefined,
+    @Body() dto: CreateRuleProposalDto,
+  ) {
+    return this.governanceService.createRuleProposal(user.sub, vaultId, dto, reauthHeader);
+  }
+
+  @Post('rule-proposals/:proposalId/approve')
+  @ApiOperation({ summary: 'Approve rule change proposal (executes on Soroban at 100% approval)' })
+  approve(
+    @CurrentUser() user: JwtUserPayload,
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Param('proposalId', ParseUUIDPipe) proposalId: string,
+    @Headers('x-reauth-token') reauthHeader: string | undefined,
+    @Body() dto: VoteRuleProposalDto,
+  ) {
+    return this.governanceService.voteRuleProposal(
+      user.sub,
+      vaultId,
+      proposalId,
+      VoteDecision.APPROVE,
+      dto,
+      reauthHeader,
+    );
+  }
+
+  @Post('rule-proposals/:proposalId/reject')
+  @ApiOperation({ summary: 'Reject rule change proposal (1 reject ends proposal immediately)' })
+  reject(
+    @CurrentUser() user: JwtUserPayload,
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Param('proposalId', ParseUUIDPipe) proposalId: string,
+    @Body() dto: VoteRuleProposalDto,
+  ) {
+    return this.governanceService.voteRuleProposal(
+      user.sub,
+      vaultId,
+      proposalId,
+      VoteDecision.REJECT,
+      dto,
+    );
+  }
+}
+
+@Module({
+  imports: [AuthModule, BlockchainModule, NotificationsModule],
+  controllers: [GovernanceController],
+  providers: [GovernanceService],
+  exports: [GovernanceService],
+})
+export class GovernanceModule {}
+

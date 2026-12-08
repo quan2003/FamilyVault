@@ -442,15 +442,17 @@ export class AuthService {
     return { reauthToken, expiresInSeconds: 300 };
   }
 
-  async regenerateRecoveryCodes(
-    userId: string,
-    dto: RegenerateRecoveryCodesDto,
-    meta: RequestMeta,
-  ) {
+  async verifyReauthToken(userId: string, reauthToken?: string): Promise<void> {
+    if (!reauthToken || reauthToken.trim().length === 0) {
+      throw new UnauthorizedException({
+        code: 'REAUTH_REQUIRED',
+        message: 'Thao tác tài chính nhạy cảm yêu cầu xác thực lại mật khẩu.',
+      });
+    }
     const accessSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
     let payload: { sub?: string; purpose?: string };
     try {
-      payload = await this.jwtService.verifyAsync(dto.reauthToken, { secret: accessSecret });
+      payload = await this.jwtService.verifyAsync(reauthToken, { secret: accessSecret });
     } catch {
       throw new UnauthorizedException({
         code: 'REAUTH_REQUIRED',
@@ -464,6 +466,14 @@ export class AuthService {
         message: 'Mã xác thực lại không hợp lệ.',
       });
     }
+  }
+
+  async regenerateRecoveryCodes(
+    userId: string,
+    dto: RegenerateRecoveryCodesDto,
+    meta: RequestMeta,
+  ) {
+    await this.verifyReauthToken(userId, dto.reauthToken);
 
     const { plaintextCodes, codeHashes, batchId } = this.generateRecoveryCodeBatch();
     const now = new Date();

@@ -31,24 +31,24 @@
 | **SCR-08** | Đóng góp — Bước 2/3 (Phân bổ %) | Figma (`Đóng góp — Bước 2/3.png`) | `CAN_CONTRIBUTE` | Default, Sum != 100% Warning, Valid | MVP | `FR-CONT-02` |
 | **SCR-09** | Đóng góp — Bước 3/3 (Xác nhận) | Figma (`Đóng góp — Bước 3/3.png`) | `CAN_CONTRIBUTE` | Default, Submitting/Signing Stellar, Error | MVP | `FR-CONT-03` |
 | **SCR-10** | Đóng góp — Đã ghi nhận | Figma (`Đóng góp — Đã ghi nhận.png`) | `CAN_CONTRIBUTE` | Success, Accordion Collapsed/Expanded, Pending On-chain | MVP | `FR-CONT-03`, `FR-CHAIN-03` |
-| **SCR-11** | Gửi yêu cầu chi | Figma (`Gửi yêu cầu chi.png`) | `CAN_REQUEST_SPEND` | Default, Over-limit Warning, Insufficient Balance, Submitting | MVP | `FR-SPEND-01`, `FR-SPEND-05` |
-| **SCR-12** | Đã gửi yêu cầu (Chờ duyệt) | Figma (`Đã gửi yêu cầu.png`) | `CAN_REQUEST_SPEND` | Pending Success (24h countdown) | MVP | `FR-SPEND-01`, `FR-SPEND-04` |
-| **SCR-13** | Lịch sử giao dịch | Figma (`Lịch sử — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Empty Filter, Data, Error, Offline | MVP | `FR-HIST-01` |
-| **SCR-14** | Chi tiết giao dịch (Sheet) | Figma (`Chi tiết giao dịch.png`) | Mọi thành viên quỹ | Data, Technical Accordion Expanded, Receipt Preview | MVP | `FR-HIST-02` |
-| **SCR-15** | Thành viên & Phân quyền | Figma (`Thành viên — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Data, Edit Permissions Modal, Error | MVP | `FR-VAULT-05` |
-| **SCR-16** | Quy tắc của nhà | Figma (`Quy tắc của nhà — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Data, Pending Proposal Vote, Edit Mode, Error | MVP | `FR-RULE-01..03` |
+| **SCR-11** | Gửi yêu cầu chi | Figma (`Gửi yêu cầu chi.png`) | `CAN_REQUEST_SPEND` | Default, Over-limit Warning, Insufficient Balance, Submitting (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-01`, `FR-SPEND-05` |
+| **SCR-12** | Đã gửi yêu cầu (Chờ duyệt) | Figma (`Đã gửi yêu cầu.png`) | `CAN_REQUEST_SPEND` | Pending Success (24h countdown) (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-01`, `FR-SPEND-04` |
+| **SCR-13** | Lịch sử giao dịch | Figma (`Lịch sử — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Empty Filter, Data, Error, Offline (**Đã implement Phase 3**) | Phase 3 | `FR-HIST-01` |
+| **SCR-14** | Chi tiết giao dịch (Sheet) | Figma (`Chi tiết giao dịch.png`) | Mọi thành viên quỹ | Data, Technical Accordion Expanded, Receipt Preview (**Đã implement Phase 3**) | Phase 3 | `FR-HIST-02` |
+| **SCR-15** | Thành viên & Phân quyền | Figma (`Thành viên — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Data, Edit Permissions Modal, Error (**Đã implement Phase 2 + Đề xuất quyền Phase 3**) | Phase 2–3 | `FR-VAULT-05` |
+| **SCR-16** | Quy tắc của nhà | Figma (`Quy tắc của nhà — FamilyVault.png`) | Mọi thành viên quỹ | Loading, Data, Pending Proposal Vote, Edit Mode, Error (**Đã implement Phase 3**) | Phase 3 | `FR-RULE-01..03` |
 | **SCR-17** | Khôi phục tài khoản bằng Recovery Code | **Cập nhật** (thay thế Quên mật khẩu OTP) | Công khai | Email + Recovery Code + Mật khẩu mới, Chống brute-force, Error | Phase 2 | `FR-AUTH-03`, `FR-SEC-AUTH-03` |
 | **SCR-18** | Bảo mật, Phiên đăng nhập & Recovery Codes | **Thay thế SCR-18 OTP** | Đã đăng nhập | Xem/Thu hồi phiên, Đổi mật khẩu, Re-auth & Tạo mới Recovery Codes (hiển thị 1 lần) | Phase 2 | `FR-SEC-AUTH-02..05` |
 | **SCR-19** | Tham gia nhà (Mã mời / Quét QR) | **Bổ sung** (từ link `SCR-01`) | Đã đăng nhập / Đang đăng ký | Input Code, Camera QR Scanner, Preview Vault, Error | MVP | `FR-VAULT-02` |
-| **SCR-20** | Hàng đợi Phê duyệt (Tab Duyệt) | **Bổ sung** (bắt buộc từ banner & tab `SCR-05`) | Mọi thành viên (`CAN_APPROVE` hành động, khác chỉ xem) | Loading, Empty ("Không có yêu cầu nào"), Data, Error | MVP | `FR-SPEND-03` |
-| **SCR-21** | Chi tiết yêu cầu phê duyệt | **Bổ sung** (bắt buộc) | `CAN_APPROVE` (xem & duyệt) / Khác (chỉ xem) | Loading, Data, Confirm Approve/Reject Modal, Already Voted, Expired | MVP | `FR-SPEND-03` |
-| **SCR-22** | Trung tâm Thông báo | **Bổ sung** (từ chuông `SCR-05`) | Mọi thành viên quỹ | Loading, Empty, Unread/Read List, Error | MVP | `FR-HIST-04` |
-| **SCR-23** | Điều chuyển giữa các quỹ | **Bổ sung** (bắt buộc theo SRS) | `CAN_REQUEST_SPEND` / Thành viên quỹ | Form, Same-fund Validation, Balance Warning, Submitting | MVP | `FR-SPEND-06` |
-| **SCR-24** | Báo cáo tài chính gia đình | **Bổ sung** (bắt buộc theo SRS) | Mọi thành viên quỹ | Loading, Empty, Charts & Breakdowns, Error | MVP | `FR-HIST-03` |
-| **SCR-25** | Hồ sơ cá nhân & Chuyển quỹ / Cài đặt | **Bổ sung** (từ avatar `M` ở `SCR-05`) | Đã đăng nhập | Default, Switch Vault Sheet, Elder Font Toggle, Logout Confirm | MVP | `FR-AUTH-04`, `FR-VAULT-03` |
-| **SCR-26** | Xác thực Blockchain & Đối soát | **Bổ sung** (bắt buộc theo mục 6 & 7) | Mọi thành viên quỹ | Loading, Synced/Pending/Mismatch List, Trigger Reconcile, Explorer Link | MVP | `FR-CHAIN-02..04` |
-| **SCR-27** | Kết quả Chi tiêu ngay / Chi khẩn cấp | **Bổ sung** (bắt buộc khi không cần chờ duyệt) | Người đề xuất | Success Instant / Emergency Alert Sent, Accordion kỹ thuật | MVP | `FR-SPEND-02`, `FR-SPEND-05` |
-| **SCR-28** | Rời quỹ & Bàn giao Người đóng góp chính | **Bổ sung** (từ cảnh báo `SCR-15`) | Thành viên muốn rời quỹ | Pre-check Pending Items, Select Successor, Confirm | MVP | `FR-VAULT-06` |
+| **SCR-20** | Hàng đợi Phê duyệt (Tab Duyệt) | **Bổ sung** (bắt buộc từ banner & tab `SCR-05`) | Mọi thành viên (`CAN_APPROVE` hành động, khác chỉ xem) | Loading, Empty ("Chưa có yêu cầu nào"), Data, Error (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-03` |
+| **SCR-21** | Chi tiết yêu cầu phê duyệt | **Bổ sung** (bắt buộc) | `CAN_APPROVE` (xem & duyệt) / Khác (chỉ xem) | Loading, Data, Confirm Approve/Reject Modal, Already Voted, Expired (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-03` |
+| **SCR-22** | Trung tâm Thông báo | **Bổ sung** (từ chuông `SCR-05`) | Mọi thành viên quỹ | Loading, Empty, Unread/Read List, Error (**Đã implement Phase 2**) | Phase 2 | `FR-HIST-04` |
+| **SCR-23** | Điều chuyển giữa các quỹ | **Bổ sung** (bắt buộc theo SRS) | `CAN_REQUEST_SPEND` / Thành viên quỹ | Form, Same-fund Validation, Balance Warning, Submitting (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-06` |
+| **SCR-24** | Báo cáo tài chính gia đình | **Bổ sung** (bắt buộc theo SRS) | Mọi thành viên quỹ | Loading, Empty, Charts & Breakdowns, Error | Phase 4–5 | `FR-HIST-03` |
+| **SCR-25** | Hồ sơ cá nhân & Chuyển quỹ / Cài đặt | **Bổ sung** (từ avatar `M` ở `SCR-05`) | Đã đăng nhập | Default, Switch Vault Sheet, Elder Font Toggle, Logout Confirm (**Đã implement Phase 2**) | Phase 2 | `FR-AUTH-04`, `FR-VAULT-03` |
+| **SCR-26** | Xác thực Blockchain & Đối soát | **Bổ sung** (bắt buộc theo mục 6 & 7) | Mọi thành viên quỹ | Loading, Synced/Pending/Mismatch List, Trigger Reconcile, Explorer Link (**Đã implement Phase 2**) | Phase 2 | `FR-CHAIN-02..04` |
+| **SCR-27** | Kết quả Chi tiêu ngay / Chi khẩn cấp | **Bổ sung** (bắt buộc khi không cần chờ duyệt) | Người đề xuất | Success Instant / Emergency Alert Sent, Accordion kỹ thuật (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-02`, `FR-SPEND-05` |
+| **SCR-28** | Rời quỹ & Bàn giao Người đóng góp chính | **Bổ sung** (từ cảnh báo `SCR-15`) | Thành viên muốn rời quỹ | Pre-check Pending Items, Select Successor, Confirm (API backend sẵn sàng ở Phase 3, UI hoàn thiện ở Phase 4) | Phase 3–4 | `FR-VAULT-06` |
 | **SCR-29** | Nhật ký Kiểm toán (Audit Log) | **Bổ sung** (từ `SCR-30`) | Thành viên quỹ | Loading, Filterable Timeline, Error | MVP | `FR-SEC-01` |
 | **SCR-30** | Trung tâm Gia đình (Tab Gia đình) | **Bổ sung** (bắt buộc cho Tab 4 `SCR-05`) | Mọi thành viên quỹ | Menu hub dẫn tới `SCR-15,16,18,23,24,26,28,29,31` | Phase 2 | `FR-VAULT-04`, `FR-VAULT-05` |
 | **SCR-31** | Danh mục Chăm sóc Sức khỏe (Marketplace) | **Mở rộng Full Product** | Thành viên quỹ | Loading, Search/Filter, Empty, Product Cards | Phase 6 | `FR-MKT-01` |

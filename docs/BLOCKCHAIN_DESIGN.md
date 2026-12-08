@@ -12,7 +12,7 @@
 | **1. Nạp tiền pháp định (`JPY`, `USD`, `VND`) & Tỷ giá** | **Mô phỏng (Simulated Anchor / FX)** | Anchor & chuyển tiền ngân hàng nằm ngoài phạm vi MVP. Backend dùng `fx_quotes` tham khảo (`1 FVND = 1 VND` mô phỏng) và gắn cờ `is_simulated_fiat_leg = true`. |
 | **2. Khởi tạo ví User & Vault Account trên Stellar** | **Thực tế trên Stellar Testnet** | Tạo cặp khóa Ed25519 thật trên Testnet, cấp XLM test từ Friendbot, thiết lập Trustline cho custom asset **`FVND`** định danh bằng `(FVND, issuer_public_key)` và kết nối Stellar Asset Contract (`7 decimals`: `1 FVND = 10_000_000 base_units`). |
 | **3. Ghi nhận đóng góp, kiểm tra hạn mức, biểu quyết 2/3, giải ngân & đổi quy tắc** | **Thực tế trên Soroban Smart Contract (Stellar Testnet)** | Mọi giao dịch tài chính & governance hợp lệ đều gọi `FamilyVaultContract` trên Soroban Testnet, tạo **Transaction Hash thật**, có thể kiểm tra công khai trên `stellar.expert/explorer/testnet`. |
-| **4. Thanh toán tiền VND tới ngân hàng / nhà cung cấp** | **Mô phỏng (Simulated Payout)** | Sau khi Soroban xác nhận giải ngân hợp lệ, trạng thái thanh toán VND được ghi nhận hoàn tất mô phỏng trong MVP. |
+| **4. Thanh toán / giải ngân FVND & Đối soát** | **Testnet Transfer + Payout mô phỏng** | Khi `execute_expense` chạy trên Soroban `v3.0.0`, hợp đồng chuyển **`FVND` SAC thật** tới Merchant Settlement Sink (`GCTLN3NEHIE5UJLANZQM5QUMY36F3O6WCD57H3HZ3JURGSBJ6MWHZIYX`) và ghi nhận `tx_hash` on-chain; việc chuyển VND ra ngân hàng ngoài đời thực vẫn là mô phỏng (`DEC-19`). |
 
 ---
 
@@ -89,10 +89,13 @@ sequenceDiagram
 ### Lưu ý trung thực về mô hình Custodial trong Demo
 - Trong MVP, Backend quản lý khóa lưu ký (mã hóa AES-256-GCM với Master Key tách khỏi DB) và thay mặt thành viên gửi chữ ký ủy quyền sau khi xác thực JWT + RBAC. Do đó, hệ thống là **Custodial Demo kết hợp kiểm soát quy tắc trên Soroban Smart Contract**, không tuyên bố là non-custodial hay phi tập trung hoàn toàn.
 
-### Nguyên tắc chống giải ngân trùng lặp & giữ nguyên tính toàn vẹn
-- **Không giữ DB Lock qua HTTP call tới Blockchain:** Khóa dòng chỉ giữ trong phạm vi DB transaction ngắn (`CREATED` -> `SUBMITTING`), sau đó gửi giao dịch Stellar; nếu xác nhận thành công mới trừ/cộng `balance_vnd` và đánh dấu `CONFIRMED`.
-- **State Machine 6 trạng thái bắt buộc:**
-  - `CREATED` -> `SUBMITTING` -> `PENDING_CONFIRMATION` -> `CONFIRMED` | `FAILED` | `RECONCILIATION_REQUIRED`.
+### Định tuyến đa phiên bản & Bảo vệ Vault Seed (`DEC-19`, `DEC-20`)
+- **`BlockchainService.resolveVaultContractId()`:** Mọi lệnh gọi Soroban định tuyến theo `family_vaults.soroban_contract_id` lưu trên từng vault — các vault tạo ở Phase 2 tiếp tục giao dịch/đối soát trên `v2.0.0` (`CBCO27P6BCS5HIV6NPTUWNG5XKKJ4HWI5OCZJMYMZWAR4KZHFQASTY6C`), các vault mới từ Phase 3 chạy trên `v3.0.0` (`CC4OQPIPQB6X6TO6SOWH7UJ4JLFZF7A7TOH6NALS2FEYEL6LQBYJAZWO`).
+- **Chặn vault mẫu off-chain:** Vault `"Nhà Lan"` (`backingType = SIMULATED_OFFCHAIN_DEMO`) bị chặn ở Backend với `400 SIMULATED_SEED_VAULT_NO_ONCHAIN_FVND` và hiển thị nhãn rõ trên UI, không cho phép giả mạo giải ngân `FVND` on-chain khi không có tài sản ký quỹ.
+
+### Nguyên tắc chống giải ngân trùng lặp & Hai State Machine (`DEC-21`)
+- **Không giữ DB Lock qua HTTP call tới Blockchain:** Khóa dòng chỉ giữ trong phạm vi DB transaction ngắn (`RESERVED` -> `SUBMITTING`), sau đó gửi giao dịch Stellar; nếu xác nhận thành công mới trừ `balance_vnd` & `locked_pending_vnd` và đánh dấu `CONFIRMED`. Không bao giờ nhả khóa khi ở `PENDING_CONFIRMATION` hoặc `RECONCILIATION_REQUIRED`.
+- **Hai State Machine tách biệt:** `approval_status` (`PENDING_APPROVAL` | `APPROVED` | `REJECTED` | `EXPIRED` | `CANCELLED` | `BLOCKED`) tách khỏi `execution_status` (`NOT_STARTED` | `RESERVED` | `SUBMITTING` | `PENDING_CONFIRMATION` | `CONFIRMED` | `FAILED` | `RECONCILIATION_REQUIRED`). `ReconciliationService` đối soát cả `CONTRIBUTION`, `SPEND_EXECUTION` và `FUND_TRANSFER`.
   - Tuyệt đối không gửi lại giao dịch mới một cách mù quáng khi chưa truy vấn trạng thái `tx_hash` cũ trên Horizon / Soroban RPC.
 - **Lưu giữ `FVND` SAC thực tế trong Smart Contract (v2.0.0):**
   - Khi gọi `record_contribution`, `FamilyVaultContract` trực tiếp gọi `token::Client(fvnd_asset_sac).transfer(&funding_source, &contract_address, &base_units)` để chuyển tài sản `FVND` thực tế vào contract lưu giữ.

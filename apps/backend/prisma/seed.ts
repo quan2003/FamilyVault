@@ -1,4 +1,10 @@
-import { PrismaClient, LocationRegion, SubFundCategory, VaultStatus } from '@prisma/client';
+import {
+  PrismaClient,
+  LocationRegion,
+  SubFundCategory,
+  VaultBackingType,
+  VaultStatus,
+} from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { Keypair } from '@stellar/stellar-sdk';
@@ -57,6 +63,12 @@ async function ensureCustodialKey(ownerType: 'USER' | 'VAULT', ownerId: string, 
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'SECURITY GUARD: Refusing to seed synthetic demo credentials when NODE_ENV=production.',
+    );
+  }
+
   const masterKeyHex =
     process.env.MASTER_KEY_ENCRYPTION_KEY ??
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -153,10 +165,9 @@ async function main() {
         name: 'Nhà Lan',
         createdByUserId: creatorId,
         stellarVaultPublicKey: vaultPublicKey,
-        sorobanContractId:
-          process.env.FAMILY_VAULT_CONTRACT_ID && process.env.FAMILY_VAULT_CONTRACT_ID.length > 0
-            ? process.env.FAMILY_VAULT_CONTRACT_ID
-            : 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER',
+        sorobanContractId: 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER',
+        contractVersion: '1.0.0-demo',
+        backingType: VaultBackingType.SIMULATED_OFFCHAIN_DEMO,
         status: VaultStatus.ACTIVE,
       },
     });
@@ -298,6 +309,43 @@ async function main() {
         { sourceCurrency: 'VND', targetCurrency: 'VND', fxRate: '1.000000', feeAmountVnd: 0n, isSimulated: true, quotedAt: now, expiresAt: expires },
       ],
     });
+  }
+
+  // 8. Sync Stellar Deployment Registry into contract_deployments (v2 + v3 if present in env)
+  const assetIssuer = process.env.FVND_ISSUER_PUBLIC_KEY ?? '';
+  const sacContractId = process.env.FVND_SAC_CONTRACT_ID ?? '';
+  if (assetIssuer && sacContractId) {
+    const deployments = [
+      {
+        version: '2.0.0',
+        contractId: process.env.FAMILY_VAULT_V2_CONTRACT_ID,
+        deployTxHash: '6b68ab3905d3408ae6b39d39e2b965f99ae66d87bbe482286d685e14b88065be',
+        isActive: false,
+      },
+      {
+        version: '3.0.0',
+        contractId: process.env.FAMILY_VAULT_V3_CONTRACT_ID || process.env.FAMILY_VAULT_CONTRACT_ID,
+        deployTxHash: '874d67f06d76b3e516d13a62068b80337df25df7fe11931fd016551aea45b298',
+        isActive: true,
+      },
+    ];
+    for (const d of deployments) {
+      if (!d.contractId || !d.contractId.startsWith('C')) continue;
+      await prisma.contractDeployment.upsert({
+        where: { contractId: d.contractId },
+        update: { isActive: d.isActive },
+        create: {
+          contractName: 'FamilyVaultContract',
+          version: d.version,
+          contractId: d.contractId,
+          assetCode: process.env.FVND_ASSET_CODE ?? 'FVND',
+          assetIssuer,
+          sacContractId,
+          deployTxHash: d.deployTxHash,
+          isActive: d.isActive,
+        },
+      });
+    }
   }
 
   console.log(`Seeded FamilyVault synthetic demo data: Vault="${vault.name}" (${vault.id}), Users=${usersSpec.length}`);

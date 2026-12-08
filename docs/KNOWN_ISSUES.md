@@ -1,27 +1,28 @@
-# KNOWN ISSUES & PHASE 2 LIMITATIONS — FAMILYVAULT
+# KNOWN ISSUES & PHASE 3 LIMITATIONS — FAMILYVAULT
 
-> Tài liệu ghi nhận trung thực các giới hạn kỹ thuật, hạng mục đã khắc phục từ Phase 1 và các điểm `NOT_TESTED` / cần lưu ý trước khi bước vào Phase 3.
-
----
-
-## 1. Các giới hạn Phase 1 đã được giải quyết trong Phase 2
-1. **Loại bỏ hoàn toàn OTP SMS giả & màn hình chờ OTP:** Đã thay bằng xác thực **Email + Mật khẩu** và luồng khôi phục bằng **Recovery Code dùng một lần** (`SCR-17`), kèm quản lý phiên & tạo lại mã (`SCR-18`).
-2. **Hoàn thiện màn hình & API Phase 2:** Đã triển khai `SCR-03..10`, `SCR-15`, `SCR-17..19`, `SCR-22`, `SCR-25..26`, `SCR-30` cùng dữ liệu thật từ NestJS + PostgreSQL + Soroban Testnet.
-3. **Cảnh báo deprecated `Events::publish` ở Soroban SDK `30.0.0`:** Đã chuyển sang macro `#[contractevent]`, `cargo test` và `stellar contract build` hoàn tất với **0 warnings**.
-4. **Biến môi trường Testnet cố định trong `.env`:** `scripts/setup-phase2-testnet.mjs --deploy-contract` ghi cấu hình persistent vào `.env` (gitignored) cho `BlockchainModule`.
+> Tài liệu ghi nhận trung thực các giới hạn kỹ thuật, hạng mục đã khắc phục qua Phase 2–3 và các điểm chờ cho Phase 4+.
 
 ---
 
-## 2. Hạng mục chưa kiểm thử & Giới hạn kỹ thuật trong Phase 2
-1. **Chưa chạy kiểm thử trực tiếp trên Android Emulator / Thiết bị Android thật (`NOT_TESTED`):**
-   - `emulator.exe -list-avds` trả về `AVD_COUNT=0` và `adb devices` không có thiết bị kết nối.
-   - Đã biên dịch thành công `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk` (`245,865,993` bytes) và phát hiện sẵn system image `system-images;android-35;google_apis_playstore;x86_64` trên máy. Người dùng có thể tạo AVD theo lệnh trong `README.md` hoặc Android Studio Device Manager để chạy kiểm thử runtime.
+## 1. Các giới hạn đã được giải quyết trong Phase 2 & Phase 3
+1. **Kiểm thử trực tiếp trên Android Emulator (`RESOLVED — VERIFIED PASS`):**
+   - Trong Phase 2 chưa tạo AVD nên hạng mục Android Emulator từng để `NOT_TESTED`. Sang Phase 3 đã phát hiện bản emulator hoàn chỉnh tại `%LOCALAPPDATA%\Android\Sdk\emulator-2\emulator.exe` hỗ trợ `WHPX(10.0.26300)`, khởi tạo AVD `FamilyVault_API35` (`system-images;android-35;google_apis_playstore;x86_64`), cài đặt `app-debug.apk` (`246,110,912` bytes) và chạy thực tế kết nối tới Backend + PostgreSQL + Soroban Testnet `v3.0.0`, chụp 7 ảnh màn hình nghiệm thu trong `evidence/phase3/` với 0 lỗi Dart runtime.
+2. **Cách ly hoàn toàn Vault mẫu off-chain `"Nhà Lan"` (`RESOLVED — DEC-19`):**
+   - Bổ sung `backing_type` (`SIMULATED_OFFCHAIN_DEMO` vs `ONCHAIN_FVND_BACKED`), chặn mọi lệnh giải ngân FVND on-chain từ `"Nhà Lan"` bằng `400 SIMULATED_SEED_VAULT_NO_ONCHAIN_FVND`.
+3. **Định tuyến đa phiên bản Contract & Hạn chế phát hành Asset trùng (`RESOLVED — DEC-20`):**
+   - Tái sử dụng `FVND` Issuer & SAC từ Phase 2, lưu registry trong bảng `contract_deployments` (`STELLAR_DEPLOYMENT_REGISTRY.md`) và định tuyến động theo `family_vaults.soroban_contract_id` để giữ nguyên tài sản `5,040,000 FVND` của các vault `v2.0.0`.
+4. **Quy trình Đồng thuận Phân quyền & Quy tắc gia đình (`RESOLVED — Phase 3`):**
+   - Thay thế guardrail tạm thời ở Phase 2 bằng `GovernanceModule` (`POST /rule-proposals` + `100%` đồng thuận thành viên `CAN_APPROVE` còn lại + cập nhật Soroban `execute_rule_update`).
+
+---
+
+## 2. Giới hạn kỹ thuật hiện hành & Phạm vi chờ Phase 4+
+1. **Lệch đường dẫn thư mục SDK trên máy phát triển (`emulator` vs `emulator-2`, `platform-tools.backup`):**
+   - Công cụ `avdmanager` phát hiện `emulator-2` nằm lệch vị trí mặc định `emulator`. Tuân thủ `AGENTS.md` (không tự ý cài lại Android SDK), khi khởi động emulator qua CLI cần gọi trực tiếp `emulator-2\emulator.exe`.
 2. **Cấu hình `kotlin.incremental=false` trên Windows (`apps/mobile/android/gradle.properties`):**
-   - Vì Pub Cache nằm ở ổ `C:` còn workspace ở ổ `D:`, Kotlin Gradle incremental compiler ném `IllegalArgumentException: this and base files have different roots` đối với plugin `url_launcher_android` và `mobile_scanner`. Tắt incremental cache giúp APK build ổn định trên Windows đa ổ đĩa.
-3. **Tương thích Stellar Protocol 23+ (`TransactionMetaV4`) với `@stellar/stellar-sdk@13.1.0`:**
-   - Khi gọi `rpcServer.getTransaction(txHash)` trên SDK `13.1.0`, `stellar-base` ném `TypeError: Bad union switch: 4` khi parse `resultMetaXdr` của Testnet Protocol 23+. Đã khắc phục sạch tại `BlockchainService.fetchTransactionStatusJsonRpc` bằng lời gọi Soroban JSON-RPC `getTransaction` trực tiếp để đọc `status` và `ledger`.
-4. **Dữ liệu seed `"Nhà Lan"` dùng số dư synthetic off-chain:**
-   - Vault seed `"Nhà Lan"` (`41f8b575-e65b-437f-a2b2-19ca5ad8bb1f`) mang số dư mẫu off-chain (`38.450.000 đ`) với `sorobanContractId` placeholder từ Phase 1. Mọi quỹ mới tạo qua `POST /vaults` (hoặc trên app Flutter `SCR-03`) đều khởi tạo trực tiếp trên `FamilyVaultContract v2` và đối soát 3 chiều đầy đủ với Stellar Testnet.
-5. **Ranh giới Phase 3+:**
-   - Tab `Phê duyệt` và `Lịch sử` giữ trạng thái thông báo chờ Phase 3–4; `PATCH /vaults/:id/members/:memberId/permissions` chủ động trả về `403 CONSENSUS_APPROVAL_REQUIRED` vì cơ chế bỏ phiếu đồng thuận nằm ở Phase 3.
-   - Kịch bản cũ `tests/phase1-backend-smoke.mjs` sử dụng `phoneNumber` từ Phase 1 và đã được thay thế hoàn toàn bởi `tests/phase2-e2e.mjs`.
+   - Giữ nguyên cấu hình tắt incremental Kotlin compiler do Pub Cache ở ổ `C:` và workspace ở ổ `D:` để đảm bảo APK build ổn định trên Windows đa ổ đĩa.
+3. **Cơ chế Expiry 24 giờ theo dạng Lazy Check + Reconciliation Thủ công/Định kỳ:**
+   - Yêu cầu quá hạn 24h (`spend_requests`, `fund_transfers`, `rule_change_proposals`) hiện được tự động chốt hết hạn & hoàn khóa (`expireOverdueRequests` / lazy check) mỗi khi người dùng mở danh sách hoặc bỏ phiếu. Background cron worker tự động hóa sẽ được hoàn thiện thêm cùng hệ thống cảnh báo đẩy FCM / Analytics trong Phase 4–5.
+4. **Ranh giới các màn hình & tính năng thuộc Phase 4–7:**
+   - `SCR-24` (Báo cáo tài chính gia đình & biểu đồ), `SCR-28` (UI Rời quỹ & Bàn giao — API đồng thuận đã sẵn sàng ở Backend Phase 3), `SCR-29` (UI Nhật ký kiểm toán — API `/audit-logs` đã sẵn sàng ở Backend Phase 3), `SCR-34` (Xuất PDF/Excel), `SCR-31..33` (Healthcare Marketplace) và `SCR-35` (Web Admin Next.js) thuộc lộ trình Phase 4–7.
+   - Chưa có thiết bị Android vật lý gắn qua USB; mọi kiểm chứng mobile hiện chạy trên Android Emulator API 35 (`emulator-5554`).

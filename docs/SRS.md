@@ -1,6 +1,6 @@
 # SOFTWARE REQUIREMENTS SPECIFICATION (SRS) — FAMILYVAULT
 
-> **Phiên bản:** 2.0 (Full Product Baseline — Phase 2 Upgrade)  
+> **Phiên bản:** 3.0 (Phase 3 — Financial Management & Approval Engine Completed)  
 > **Dự án:** FamilyVault — Quỹ tài sản gia đình xuyên biên giới tích hợp Blockchain Stellar & Soroban  
 > **Ngôn ngữ chính:** Tiếng Việt (hỗ trợ mở rộng đa ngôn ngữ i18n)  
 > **Phạm vi tài liệu:** Đặc tả đầy đủ yêu cầu chức năng (FR), phi chức năng (NFR) cho **Full Product 30 Module** (xem thêm [`PRODUCT_SCOPE.md`](./PRODUCT_SCOPE.md) & [`FULL_PRODUCT_REQUIREMENTS.md`](./FULL_PRODUCT_REQUIREMENTS.md)).

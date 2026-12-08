@@ -67,34 +67,34 @@
 | **API-CONTRIB-01** | `POST /vaults/:vaultId/fx-quote` | Lấy tỷ giá tham khảo (`JPY`/`USD`/`VND` -> `VND`), đánh dấu rõ `isSimulated: true`, TTL 5 phút. | `CAN_CONTRIBUTE` |
 | **API-CONTRIB-02** | `POST /vaults/:vaultId/contributions` | Xác nhận đóng góp + phân bổ đủ 100% vào các quỹ -> cộng DB + ghi nhận Soroban/Stellar Testnet. Bắt buộc `Idempotency-Key`. | `CAN_CONTRIBUTE` |
 
-### 2.4. `SpendsModule` & `ApprovalsModule` (`/vaults/:vaultId/spend-requests`)
+### 2.4. `SpendModule` (`/vaults/:vaultId/spend-requests` & `/attachments`)
 | ID | Method & Path | Mô tả | Auth / Guard |
 | :--- | :--- | :--- | :--- |
-| **API-SPEND-01** | `POST /vaults/:vaultId/spend-requests` | Tạo yêu cầu chi tiêu (thường / khẩn cấp); tự giải ngân nếu trong hạn mức hoặc `EMERGENCY_AUTO`, ngược lại khóa số dư & chuyển `PENDING_APPROVAL`. Bắt buộc `Idempotency-Key`. | `CAN_REQUEST_SPEND` (hoặc `CAN_EMERGENCY_SPEND`) |
-| **API-SPEND-02** | `POST /vaults/:vaultId/spend-requests/receipt-upload` | Upload ảnh hóa đơn/báo giá (lưu local/S3-compatible, validate MIME & dung lượng <= 5MB). | `CAN_REQUEST_SPEND` |
-| **API-SPEND-03** | `GET /vaults/:vaultId/spend-requests/pending` | Danh sách yêu cầu đang chờ duyệt (Tab `Phê duyệt`), kèm đếm ngược `expiresAt`, tiến độ phiếu `approvedCount/requiredApprovals`. | `VaultMemberGuard` |
-| **API-SPEND-04** | `GET /vaults/:vaultId/spend-requests/:requestId` | Chi tiết yêu cầu phê duyệt: mục đích, ảnh hóa đơn, danh sách người đã duyệt/chưa phản hồi, cờ `canCurrentUserVote`. | `VaultMemberGuard` |
-| **API-SPEND-05** | `POST /vaults/:vaultId/spend-requests/:requestId/vote` | Bỏ phiếu `APPROVE` hoặc `REJECT` (kèm `reason` nếu từ chối). Cấm tự duyệt. Khi đủ điều kiện thì giải ngân on-chain. Bắt buộc `Idempotency-Key`. | `CAN_APPROVE` |
+| **API-SPEND-01** | `POST /vaults/:vaultId/spend-requests` | Tạo yêu cầu chi tiêu (thường / khẩn cấp); tự giải ngân nếu `AUTO_WITHIN_LIMIT` hoặc `EMERGENCY_AUTO`, ngược lại khóa số dư (`RESERVED`) & chuyển `PENDING_APPROVAL`; kiểm tra `backingType`, bắt buộc `reauthToken` với chi lớn / khẩn cấp và `Idempotency-Key`. | `CAN_REQUEST_SPEND` / `CAN_EMERGENCY_SPEND` |
+| **API-SPEND-02** | `POST` & `GET /vaults/:vaultId/attachments` (và `GET .../attachments/:attachmentId`) | Upload ảnh hóa đơn/báo giá (PNG/JPEG/WebP <= 5MB, kiểm tra Magic Bytes, lưu `uploads/receipts/`) và tải có kiểm soát `VaultMemberGuard` (chống rò rỉ chéo vault `403`). | `VaultMemberGuard` |
+| **API-SPEND-03** | `GET /vaults/:vaultId/spend-requests?tab=...` | Danh sách yêu cầu chi tiêu lọc theo `need_my_approval`, `my_requests`, `pending`, `confirmed`, `rejected`, `all`; kèm lazy expiry 24h & đếm ngược. | `VaultMemberGuard` |
+| **API-SPEND-04** | `GET /vaults/:vaultId/spend-requests/:requestId` | Chi tiết yêu cầu phê duyệt: mục đích, hóa đơn đính kèm, `approverRoster`, quy tắc snapshot, trạng thái Soroban. | `VaultMemberGuard` |
+| **API-SPEND-05** | `POST /vaults/:vaultId/spend-requests/:requestId/approve`, `.../reject`, `.../cancel` | Bỏ phiếu `APPROVE` (yêu cầu `reauthToken` với tier `2/3` / `EMERGENCY_OVER_LIMIT`), `REJECT` (từ chối sớm khi bất khả thi đạt ngưỡng) hoặc người tạo `CANCEL`. Cấm tự duyệt. Đủ ngưỡng -> `executeApprovedSpend` trên Soroban. | `CAN_APPROVE` (hoặc requester cho `cancel`) |
 
 ### 2.5. `TransfersModule` (`/vaults/:vaultId/transfers`)
 | ID | Method & Path | Mô tả | Auth / Guard |
 | :--- | :--- | :--- | :--- |
-| **API-TRANSFER-01** | `POST /vaults/:vaultId/transfers` | Tạo yêu cầu điều chuyển giữa 2 quỹ thành phần (`fromSubFundId`, `toSubFundId`, `amountVnd`, `reason`). | `VaultMemberGuard` |
-| **API-TRANSFER-02** | `POST /vaults/:vaultId/transfers/:transferId/vote` | Phê duyệt/từ chối yêu cầu điều chuyển quỹ. | `CAN_APPROVE` |
+| **API-TRANSFER-01** | `GET` & `POST /vaults/:vaultId/transfers` | Danh sách & tạo yêu cầu điều chuyển giữa 2 quỹ thành phần (`fromSubFundId`, `toSubFundId`, `amountVnd`, `reason`), khóa số dư nguồn & ghi Soroban `propose_fund_transfer`. Bắt buộc `Idempotency-Key`. | `VaultMemberGuard` |
+| **API-TRANSFER-02** | `POST /vaults/:vaultId/transfers/:transferId/approve`, `.../reject`, `.../cancel` | Phê duyệt/từ chối (theo chính sách contributor / 2/3) hoặc hủy yêu cầu điều chuyển quỹ; đủ điều kiện -> `transfer_between_funds` trên Soroban. | `CAN_APPROVE` (hoặc requester cho `cancel`) |
 
-### 2.6. `RulesModule` (`/vaults/:vaultId/rules`)
+### 2.6. `GovernanceModule` (`/vaults/:vaultId/rules` & `/rule-proposals`)
 | ID | Method & Path | Mô tả | Auth / Guard |
 | :--- | :--- | :--- | :--- |
-| **API-RULE-01** | `GET /vaults/:vaultId/rules` | Lấy hạn mức hiện hành, tỷ lệ chia mặc định và danh sách đề xuất đổi quy tắc đang chờ. | `VaultMemberGuard` |
-| **API-RULE-02** | `POST /vaults/:vaultId/rules/proposals` | Tạo đề xuất thay đổi hạn mức hoặc tỷ lệ chia mặc định (TTL 24h). | `VaultMemberGuard` |
-| **API-RULE-03** | `POST /vaults/:vaultId/rules/proposals/:proposalId/vote` | Bỏ phiếu `APPROVE` / `REJECT` cho đề xuất đổi quy tắc; đủ ngưỡng -> cập nhật DB + Soroban `update_rules`. | `CAN_APPROVE` |
+| **API-RULE-01** | `GET /vaults/:vaultId/rules` | Lấy hạn mức hiện hành, tỷ lệ chia mặc định, danh sách thành viên và các đề xuất thay đổi quy tắc/phân quyền/bàn giao đang chờ & gần đây. | `VaultMemberGuard` |
+| **API-RULE-02** | `POST /vaults/:vaultId/rule-proposals` | Tạo đề xuất thay đổi hạn mức, phân bổ, bật/tắt sub-fund (`TOGGLE_SUBFUND`), phân quyền (`UPDATE_PERMISSIONS`), bàn giao chính (`TRANSFER_PRIMARY_CONTRIBUTOR`) hoặc rời quỹ (`CONFIRM_LEAVE_VAULT`), TTL 24h, bắt buộc `reauthToken`. | `VaultMemberGuard` |
+| **API-RULE-03** | `POST /vaults/:vaultId/rule-proposals/:proposalId/approve`, `.../reject`, `.../cancel` | Biểu quyết **đồng thuận 100%** các thành viên `CAN_APPROVE` còn lại (1 phiếu `REJECT` hủy ngay); đủ 100% -> cập nhật đồng bộ DB + Soroban `execute_rule_update`. | `CAN_APPROVE` |
 
 ### 2.7. `HistoryModule`, `ReportsModule` & `NotificationsModule`
 | ID | Method & Path | Mô tả | Auth / Guard |
 | :--- | :--- | :--- | :--- |
-| **API-HIST-01** | `GET /vaults/:vaultId/transactions` | Lịch sử giao dịch phân trang, lọc theo `month`, `subFundId`, `type`, `status`, `q` (search) + tổng kết tháng (`contributedVnd`, `spentVnd`, `netVnd`). | `VaultMemberGuard` |
-| **API-HIST-02** | `GET /vaults/:vaultId/transactions/:txId` | Chi tiết giao dịch (Bottom Sheet) + thông tin `blockchainRecord` cho accordion `Chi tiết kỹ thuật`. | `VaultMemberGuard` |
-| **API-HIST-03** | `GET /vaults/:vaultId/reports/summary` | Báo cáo tài chính: đóng góp theo từng thành viên, cơ cấu chi tiêu theo 5 quỹ, xu hướng theo tháng. | `VaultMemberGuard` |
+| **API-HIST-01** | `GET /vaults/:vaultId/transactions` | Lịch sử giao dịch phân trang, lọc theo `txType`, `status`, `subFundId`, `actorUserId`, `fromDate`, `toDate` + thông tin `blockchainRecord`. | `VaultMemberGuard` |
+| **API-HIST-02** | `GET /vaults/:vaultId/transactions/:transactionId` | Chi tiết giao dịch (kèm `spendRequest` nếu có, phê duyệt, hóa đơn & `blockchainRecord` cho accordion `Chi tiết kỹ thuật`). | `VaultMemberGuard` |
+| **API-HIST-03** | `GET /vaults/:vaultId/audit-logs` & `GET /vaults/:vaultId/reports/summary` | Truy vấn Audit Log bất biến của quỹ (`TransactionsController`) và báo cáo tài chính (`Phase 4+`). | `VaultMemberGuard` |
 | **API-NOTIF-01** | `GET /notifications` & `PATCH /notifications/:id/read` & `POST /notifications/read-all` | Lấy danh sách thông báo, số lượng chưa đọc và đánh dấu đã đọc. | JWT |
 
 ### 2.8. `BlockchainModule` & `AuditModule`

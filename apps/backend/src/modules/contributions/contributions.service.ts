@@ -299,6 +299,16 @@ export class ContributionsService {
         message: 'Không tìm thấy quỹ hoặc khóa lưu ký Stellar Testnet.',
       });
     }
+    if (
+      vault.backingType === 'SIMULATED_OFFCHAIN_DEMO' ||
+      vault.sorobanContractId === 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER'
+    ) {
+      throw new BadRequestException({
+        code: 'SIMULATED_SEED_VAULT_NO_ONCHAIN_FVND',
+        message:
+          'Quỹ mẫu off-chain chưa gắn hợp đồng Soroban. Vui lòng tạo quỹ gia đình mới để đóng góp FVND trên Stellar Testnet.',
+      });
+    }
 
     const breakdown = this.computeAllocationBreakdown(
       creditedVndAmount,
@@ -397,6 +407,7 @@ export class ContributionsService {
 
     try {
       const chainRes = await this.blockchainService.submitContributionOnChain({
+        contractId: vault.sorobanContractId,
         vaultId,
         contributionId,
         contributorUserId: userId,

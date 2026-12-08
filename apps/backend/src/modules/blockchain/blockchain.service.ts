@@ -58,6 +58,7 @@ export class BlockchainService {
   private readonly sacContractId: string;
   private readonly familyVaultContractId: string;
   private readonly distributorSecret: string;
+  private readonly merchantSinkPublicKey: string;
 
   constructor(
     private readonly configService: ConfigService,
@@ -90,6 +91,8 @@ export class BlockchainService {
       this.configService.get<string>('FAMILY_VAULT_CONTRACT_ID') ?? '';
     this.distributorSecret =
       this.configService.get<string>('FVND_DISTRIBUTOR_SECRET_KEY') ?? '';
+    this.merchantSinkPublicKey =
+      this.configService.get<string>('FVND_MERCHANT_SINK_PUBLIC_KEY') ?? '';
   }
 
   getPublicNetworkConfig() {
@@ -102,6 +105,7 @@ export class BlockchainService {
       issuerPublicKey: this.issuerPublicKey,
       fvndSacContractId: this.sacContractId,
       familyVaultContractId: this.familyVaultContractId,
+      merchantSinkPublicKey: this.merchantSinkPublicKey,
       isConfigured: Boolean(
         this.issuerPublicKey &&
           this.sacContractId &&
@@ -109,6 +113,28 @@ export class BlockchainService {
           this.distributorSecret,
       ),
     };
+  }
+
+  resolveVaultContractId(vaultContractId?: string | null): string {
+    const cid = (vaultContractId || this.familyVaultContractId || '').trim();
+    if (!cid || cid === 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER' || !cid.startsWith('C')) {
+      throw new BadRequestException({
+        code: 'SIMULATED_SEED_VAULT_NO_ONCHAIN_FVND',
+        message:
+          'Quỹ mẫu mô phỏng chưa được triển khai hợp đồng Soroban và chưa có tài sản FVND bảo chứng on-chain.',
+      });
+    }
+    return cid;
+  }
+
+  getMerchantSinkPublicKey(): string {
+    if (this.merchantSinkPublicKey && this.merchantSinkPublicKey.startsWith('G')) {
+      return this.merchantSinkPublicKey;
+    }
+    if (this.distributorSecret) {
+      return this.getDistributorKeypair().publicKey();
+    }
+    throw new InternalServerErrorException('Missing Testnet FVND settlement recipient.');
   }
 
   uuidToBytes32(uuid: string): Buffer {
@@ -143,6 +169,43 @@ export class BlockchainService {
         data: { isFundedTestnet: true },
       });
     }
+  }
+
+  async ensureUserFvndTrustlineTestnet(userId: string): Promise<string> {
+    const kp = await this.getUserCustodialKeypair(userId);
+    const pub = kp.publicKey();
+    await this.ensureAccountFundedTestnet(pub);
+
+    if (!this.issuerPublicKey || pub === this.issuerPublicKey) {
+      return pub;
+    }
+
+    const horizon = new Horizon.Server(this.horizonUrl);
+    const acc = await horizon.loadAccount(pub);
+    const hasTrust = acc.balances.some(
+      (b) =>
+        'asset_code' in b &&
+        b.asset_code === this.assetCode &&
+        b.asset_issuer === this.issuerPublicKey,
+    );
+    if (!hasTrust) {
+      const { Asset, Operation: HorizonOp } = await import('@stellar/stellar-sdk');
+      const asset = new Asset(this.assetCode, this.issuerPublicKey);
+      const tx = new TransactionBuilder(acc, {
+        fee: '100',
+        networkPassphrase: this.networkPassphrase,
+      })
+        .addOperation(HorizonOp.changeTrust({ asset }))
+        .setTimeout(60)
+        .build();
+      tx.sign(kp);
+      await horizon.submitTransaction(tx);
+      await this.prisma.custodialKey.updateMany({
+        where: { stellarPublicKey: pub },
+        data: { isFundedTestnet: true, trustlineConfigured: true },
+      });
+    }
+    return pub;
   }
 
   private getDistributorKeypair(): Keypair {
@@ -248,7 +311,9 @@ export class BlockchainService {
     txBuilderOp: xdr.Operation,
     feePayerKp: Keypair,
     extraAuthSigners: Keypair[],
+    contractIdOverride?: string,
   ): Promise<OnChainTxResult> {
+    const activeContractId = contractIdOverride || this.familyVaultContractId;
     const rpcServer = new SorobanRpc.Server(this.rpcUrl);
     const feeAccount = await rpcServer.getAccount(feePayerKp.publicKey());
     const baseSequence = feeAccount.sequenceNumber();
@@ -268,7 +333,7 @@ export class BlockchainService {
         txHash: '',
         ledgerSequence: null,
         status: 'FAILED',
-        contractId: this.familyVaultContractId,
+        contractId: activeContractId,
         errorMessage: simErr,
       };
     }
@@ -334,7 +399,7 @@ export class BlockchainService {
         txHash,
         ledgerSequence: null,
         status: 'FAILED',
-        contractId: this.familyVaultContractId,
+        contractId: activeContractId,
         errorMessage: `Soroban rejected transaction at submission: ${JSON.stringify(sendRes.errorResult ?? '')}`,
       };
     }
@@ -348,7 +413,7 @@ export class BlockchainService {
           txHash,
           ledgerSequence: txStatus.ledger !== null ? BigInt(txStatus.ledger) : null,
           status: 'CONFIRMED',
-          contractId: this.familyVaultContractId,
+          contractId: activeContractId,
         };
       }
       if (txStatus.status === 'FAILED') {
@@ -356,7 +421,7 @@ export class BlockchainService {
           txHash,
           ledgerSequence: txStatus.ledger !== null ? BigInt(txStatus.ledger) : null,
           status: 'FAILED',
-          contractId: this.familyVaultContractId,
+          contractId: activeContractId,
           errorMessage: 'Soroban execution failed on ledger',
         };
       }
@@ -366,11 +431,12 @@ export class BlockchainService {
       txHash,
       ledgerSequence: null,
       status: 'PENDING_CONFIRMATION',
-      contractId: this.familyVaultContractId,
+      contractId: activeContractId,
     };
   }
 
   async initializeVaultOnChain(params: {
+    contractId?: string;
     vaultId: string;
     adminUserId: string;
     adminPublicKey: string;
@@ -386,11 +452,12 @@ export class BlockchainService {
     };
     activeFunds: boolean[];
   }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
     const distributorKp = this.getDistributorKeypair();
     const adminKp = await this.getUserCustodialKeypair(params.adminUserId);
     await this.ensureAccountFundedTestnet(params.adminPublicKey);
 
-    const contract = new Contract(this.familyVaultContractId);
+    const contract = new Contract(activeContractId);
     const vaultIdBytes = this.uuidToBytes32(params.vaultId);
 
     const op = contract.call(
@@ -405,7 +472,12 @@ export class BlockchainService {
 
     const extraSigners =
       adminKp.publicKey() === distributorKp.publicKey() ? [] : [adminKp];
-    const result = await this.submitAndPollSorobanTx(op, distributorKp, extraSigners);
+    const result = await this.submitAndPollSorobanTx(
+      op,
+      distributorKp,
+      extraSigners,
+      activeContractId,
+    );
     this.logger.info('SOROBAN_INITIALIZE_VAULT', {
       vaultId: params.vaultId,
       txHash: result.txHash,
@@ -415,16 +487,18 @@ export class BlockchainService {
   }
 
   async syncVaultMembersOnChain(params: {
+    contractId?: string;
     vaultId: string;
     callerUserId: string;
     callerPublicKey: string;
     members: OnChainMemberInput[];
   }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
     const distributorKp = this.getDistributorKeypair();
     const callerKp = await this.getUserCustodialKeypair(params.callerUserId);
     await this.ensureAccountFundedTestnet(params.callerPublicKey);
 
-    const contract = new Contract(this.familyVaultContractId);
+    const contract = new Contract(activeContractId);
     const op = contract.call(
       'update_members',
       nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
@@ -434,10 +508,11 @@ export class BlockchainService {
 
     const extraSigners =
       callerKp.publicKey() === distributorKp.publicKey() ? [] : [callerKp];
-    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners);
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
   }
 
   async submitContributionOnChain(params: {
+    contractId?: string;
     vaultId: string;
     contributionId: string;
     contributorUserId: string;
@@ -445,11 +520,12 @@ export class BlockchainService {
     totalVnd: bigint;
     allocations: OnChainAllocationInput[];
   }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
     const distributorKp = this.getDistributorKeypair();
     const contributorKp = await this.getUserCustodialKeypair(params.contributorUserId);
     await this.ensureAccountFundedTestnet(params.contributorPublicKey);
 
-    const contract = new Contract(this.familyVaultContractId);
+    const contract = new Contract(activeContractId);
     const allocScVals = params.allocations.map((a) =>
       xdr.ScVal.scvMap([
         new xdr.ScMapEntry({
@@ -475,7 +551,12 @@ export class BlockchainService {
 
     const extraSigners =
       contributorKp.publicKey() === distributorKp.publicKey() ? [] : [contributorKp];
-    const result = await this.submitAndPollSorobanTx(op, distributorKp, extraSigners);
+    const result = await this.submitAndPollSorobanTx(
+      op,
+      distributorKp,
+      extraSigners,
+      activeContractId,
+    );
     this.logger.info('SOROBAN_RECORD_CONTRIBUTION', {
       vaultId: params.vaultId,
       contributionId: params.contributionId,
@@ -483,6 +564,328 @@ export class BlockchainService {
       status: result.status,
     });
     return result;
+  }
+
+  // =========================================================================
+  // Phase 3 Soroban v3 Methods: Spend, Approval, Fund Transfer & Rule Governance
+  // =========================================================================
+
+  async createExpenseRequestOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    requestId: string;
+    requesterUserId: string;
+    requesterPublicKey: string;
+    category: SubFundCategory;
+    recipientPublicKey: string;
+    amountVnd: bigint;
+    purposeHashHex: string;
+    isEmergency: boolean;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const reqKp = await this.getUserCustodialKeypair(params.requesterUserId);
+    await this.ensureAccountFundedTestnet(params.requesterPublicKey);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'create_expense_request',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.requestId), { type: 'bytes' }),
+      Address.fromString(params.requesterPublicKey).toScVal(),
+      this.categoryToContractEnum(params.category),
+      Address.fromString(params.recipientPublicKey).toScVal(),
+      nativeToScVal(params.amountVnd, { type: 'i128' }),
+      nativeToScVal(Buffer.from(params.purposeHashHex, 'hex'), { type: 'bytes' }),
+      xdr.ScVal.scvBool(params.isEmergency),
+    );
+
+    const extraSigners = reqKp.publicKey() === distributorKp.publicKey() ? [] : [reqKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async voteExpenseOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    requestId: string;
+    voterUserId: string;
+    voterPublicKey: string;
+    approve: boolean;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const voterKp = await this.getUserCustodialKeypair(params.voterUserId);
+    await this.ensureAccountFundedTestnet(params.voterPublicKey);
+
+    const contract = new Contract(activeContractId);
+    const fnName = params.approve ? 'approve_request' : 'reject_request';
+    const op = contract.call(
+      fnName,
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.requestId), { type: 'bytes' }),
+      Address.fromString(params.voterPublicKey).toScVal(),
+    );
+
+    const extraSigners = voterKp.publicKey() === distributorKp.publicKey() ? [] : [voterKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async cancelExpenseOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    requestId: string;
+    callerUserId: string;
+    callerPublicKey: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const callerKp = await this.getUserCustodialKeypair(params.callerUserId);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'cancel_request',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.requestId), { type: 'bytes' }),
+      Address.fromString(params.callerPublicKey).toScVal(),
+    );
+    const extraSigners = callerKp.publicKey() === distributorKp.publicKey() ? [] : [callerKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async expireExpenseOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    requestId: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'expire_request',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.requestId), { type: 'bytes' }),
+    );
+    return this.submitAndPollSorobanTx(op, distributorKp, [], activeContractId);
+  }
+
+  async executeExpenseOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    requestId: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'execute_expense',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.requestId), { type: 'bytes' }),
+    );
+    return this.submitAndPollSorobanTx(op, distributorKp, [], activeContractId);
+  }
+
+  async proposeFundTransferOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    transferId: string;
+    requesterUserId: string;
+    requesterPublicKey: string;
+    fromCategory: SubFundCategory;
+    toCategory: SubFundCategory;
+    amountVnd: bigint;
+    reasonHashHex: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const reqKp = await this.getUserCustodialKeypair(params.requesterUserId);
+    await this.ensureAccountFundedTestnet(params.requesterPublicKey);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'propose_fund_transfer',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.transferId), { type: 'bytes' }),
+      Address.fromString(params.requesterPublicKey).toScVal(),
+      this.categoryToContractEnum(params.fromCategory),
+      this.categoryToContractEnum(params.toCategory),
+      nativeToScVal(params.amountVnd, { type: 'i128' }),
+      nativeToScVal(Buffer.from(params.reasonHashHex, 'hex'), { type: 'bytes' }),
+    );
+    const extraSigners = reqKp.publicKey() === distributorKp.publicKey() ? [] : [reqKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async voteFundTransferOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    transferId: string;
+    voterUserId: string;
+    voterPublicKey: string;
+    approve: boolean;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const voterKp = await this.getUserCustodialKeypair(params.voterUserId);
+    await this.ensureAccountFundedTestnet(params.voterPublicKey);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      params.approve ? 'approve_fund_transfer' : 'reject_fund_transfer',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.transferId), { type: 'bytes' }),
+      Address.fromString(params.voterPublicKey).toScVal(),
+    );
+    const extraSigners = voterKp.publicKey() === distributorKp.publicKey() ? [] : [voterKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async cancelFundTransferOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    transferId: string;
+    callerUserId: string;
+    callerPublicKey: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const callerKp = await this.getUserCustodialKeypair(params.callerUserId);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'cancel_fund_transfer',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.transferId), { type: 'bytes' }),
+      Address.fromString(params.callerPublicKey).toScVal(),
+    );
+    const extraSigners = callerKp.publicKey() === distributorKp.publicKey() ? [] : [callerKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async executeFundTransferOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    transferId: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'transfer_between_funds',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.transferId), { type: 'bytes' }),
+    );
+    return this.submitAndPollSorobanTx(op, distributorKp, [], activeContractId);
+  }
+
+  async proposeRuleUpdateOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    proposalId: string;
+    proposerUserId: string;
+    proposerPublicKey: string;
+    hasRulesUpdate: boolean;
+    newRules: {
+      perTxLimitVnd: bigint;
+      familyMonthlyLimitVnd: bigint;
+      emergencyPerTxLimitVnd: bigint;
+      emergencyMonthlyLimitVnd: bigint;
+      largeSpendThresholdVnd: bigint;
+      approvalTtlHours: number;
+      version: number;
+    };
+    hasMembersUpdate: boolean;
+    updatedMembers: OnChainMemberInput[];
+    hasActiveFundsUpdate: boolean;
+    updatedActiveFunds: boolean[];
+    hasMonthlyLimitsUpdate: boolean;
+    updatedMonthlyLimits: bigint[];
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const propKp = await this.getUserCustodialKeypair(params.proposerUserId);
+    await this.ensureAccountFundedTestnet(params.proposerPublicKey);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'propose_rule_update',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.proposalId), { type: 'bytes' }),
+      Address.fromString(params.proposerPublicKey).toScVal(),
+      xdr.ScVal.scvBool(params.hasRulesUpdate),
+      this.rulesToScVal(params.newRules),
+      xdr.ScVal.scvBool(params.hasMembersUpdate),
+      xdr.ScVal.scvVec(params.updatedMembers.map((m) => this.memberToScVal(m))),
+      xdr.ScVal.scvBool(params.hasActiveFundsUpdate),
+      xdr.ScVal.scvVec(params.updatedActiveFunds.map((b) => xdr.ScVal.scvBool(b))),
+      xdr.ScVal.scvBool(params.hasMonthlyLimitsUpdate),
+      xdr.ScVal.scvVec(
+        params.updatedMonthlyLimits.map((v) => nativeToScVal(v, { type: 'i128' })),
+      ),
+    );
+    const extraSigners = propKp.publicKey() === distributorKp.publicKey() ? [] : [propKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async voteRuleUpdateOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    proposalId: string;
+    voterUserId: string;
+    voterPublicKey: string;
+    approve: boolean;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const voterKp = await this.getUserCustodialKeypair(params.voterUserId);
+    await this.ensureAccountFundedTestnet(params.voterPublicKey);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      params.approve ? 'approve_rule_update' : 'reject_rule_update',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.proposalId), { type: 'bytes' }),
+      Address.fromString(params.voterPublicKey).toScVal(),
+    );
+    const extraSigners = voterKp.publicKey() === distributorKp.publicKey() ? [] : [voterKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async cancelRuleUpdateOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    proposalId: string;
+    callerUserId: string;
+    callerPublicKey: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const callerKp = await this.getUserCustodialKeypair(params.callerUserId);
+
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'cancel_rule_update',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.proposalId), { type: 'bytes' }),
+      Address.fromString(params.callerPublicKey).toScVal(),
+    );
+    const extraSigners = callerKp.publicKey() === distributorKp.publicKey() ? [] : [callerKp];
+    return this.submitAndPollSorobanTx(op, distributorKp, extraSigners, activeContractId);
+  }
+
+  async executeRuleUpdateOnChain(params: {
+    contractId: string;
+    vaultId: string;
+    proposalId: string;
+  }): Promise<OnChainTxResult> {
+    const activeContractId = this.resolveVaultContractId(params.contractId);
+    const distributorKp = this.getDistributorKeypair();
+    const contract = new Contract(activeContractId);
+    const op = contract.call(
+      'execute_rule_update',
+      nativeToScVal(this.uuidToBytes32(params.vaultId), { type: 'bytes' }),
+      nativeToScVal(this.uuidToBytes32(params.proposalId), { type: 'bytes' }),
+    );
+    return this.submitAndPollSorobanTx(op, distributorKp, [], activeContractId);
   }
 
   private async fetchTransactionStatusJsonRpc(txHash: string): Promise<{
@@ -532,18 +935,30 @@ export class BlockchainService {
     return { status: 'PENDING_CONFIRMATION', ledgerSequence: null };
   }
 
-  async simulateVaultStateRead(vaultId: string): Promise<{
+  async simulateVaultStateRead(
+    vaultId: string,
+    vaultContractId?: string | null,
+  ): Promise<{
     onChainTotalVnd: bigint | null;
     contractFvndBalanceBaseUnits: bigint | null;
     contractVersion: number | null;
     error?: string;
   }> {
-    if (!this.familyVaultContractId || !this.distributorSecret) {
+    const targetContractId = vaultContractId || this.familyVaultContractId;
+    if (
+      !targetContractId ||
+      targetContractId === 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER' ||
+      !targetContractId.startsWith('C') ||
+      !this.distributorSecret
+    ) {
       return {
         onChainTotalVnd: null,
         contractFvndBalanceBaseUnits: null,
         contractVersion: null,
-        error: 'Soroban contract not configured',
+        error:
+          targetContractId === 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER'
+            ? 'Quỹ mẫu mô phỏng off-chain (không có hợp đồng Soroban)'
+            : 'Soroban contract not configured',
       };
     }
 
@@ -551,7 +966,7 @@ export class BlockchainService {
       const distributorKp = this.getDistributorKeypair();
       const rpcServer = new SorobanRpc.Server(this.rpcUrl);
       const account = await rpcServer.getAccount(distributorKp.publicKey());
-      const contract = new Contract(this.familyVaultContractId);
+      const contract = new Contract(targetContractId);
       const vaultBytes = this.uuidToBytes32(vaultId);
 
       const stateTx = new TransactionBuilder(account, {

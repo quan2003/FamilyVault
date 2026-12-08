@@ -81,7 +81,7 @@ fn test_initialize_vault_success() {
 
     let state = client.get_vault_state(&vault_id);
     assert!(state.initialized);
-    assert_eq!(state.contract_version, 2);
+    assert_eq!(state.contract_version, 3);
     assert_eq!(state.total_balance, 0);
     assert_eq!(state.fvnd_asset_sac, sac);
     assert_eq!(state.sub_funds.len(), 5);
@@ -382,4 +382,387 @@ fn test_invalid_rules_and_vn_month_epoch() {
 
     assert_eq!(month_epoch_vn(1_796_059_800), 202612);
     assert_eq!(month_epoch_vn(1_796_056_200), 202611);
+}
+
+#[test]
+fn test_spend_tiers_boundaries_reservation_and_execution() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|li| {
+        li.timestamp = 1_796_374_800;
+    });
+
+    let contract_id = env.register(FamilyVaultContract, ());
+    let client = FamilyVaultContractClient::new(&env, &contract_id);
+
+    let vault_id = BytesN::from_array(&env, &[30u8; 32]);
+    let issuer = Address::generate(&env);
+    let distributor = Address::generate(&env);
+    let admin = Address::generate(&env);
+    let mom = Address::generate(&env);
+    let dad = Address::generate(&env);
+    let child = Address::generate(&env);
+    let merchant = Address::generate(&env);
+
+    let (sac_addr, sac_admin, token_client) = setup_fvnd_sac(&env, &issuer);
+    sac_admin.mint(&distributor, &500_000_000_000_000);
+
+    let members = vec![
+        &env,
+        MemberPermissions {
+            address: admin.clone(),
+            can_contribute: true,
+            can_request_spend: false,
+            can_approve: true,
+            can_emergency_spend: true,
+            is_primary_contributor: true,
+            active: true,
+        },
+        MemberPermissions {
+            address: mom.clone(),
+            can_contribute: false,
+            can_request_spend: true,
+            can_approve: true,
+            can_emergency_spend: true,
+            is_primary_contributor: false,
+            active: true,
+        },
+        MemberPermissions {
+            address: dad.clone(),
+            can_contribute: false,
+            can_request_spend: true,
+            can_approve: true,
+            can_emergency_spend: false,
+            is_primary_contributor: false,
+            active: true,
+        },
+        MemberPermissions {
+            address: child.clone(),
+            can_contribute: false,
+            can_request_spend: true,
+            can_approve: false,
+            can_emergency_spend: false,
+            is_primary_contributor: false,
+            active: true,
+        },
+    ];
+
+    client.initialize_vault(
+        &vault_id,
+        &admin,
+        &sac_addr,
+        &members,
+        &default_rules(),
+        &vec![&env, true, true, true, true, false],
+    );
+
+    // Fund 20,000,000 VND (10M Living, 10M Emergency)
+    client.record_contribution(
+        &vault_id,
+        &BytesN::from_array(&env, &[31u8; 32]),
+        &admin,
+        &distributor,
+        &20_000_000,
+        &vec![
+            &env,
+            ContributionAllocation {
+                category: SubFundCategory::Living,
+                amount_vnd: 10_000_000,
+            },
+            ContributionAllocation {
+                category: SubFundCategory::Emergency,
+                amount_vnd: 10_000_000,
+            },
+        ],
+    );
+
+    // 1. Exactly 500,000 VND -> AutoWithinLimit, immediate SAC transfer
+    let r1 = BytesN::from_array(&env, &[41u8; 32]);
+    let tier1 = client.create_expense_request(
+        &vault_id,
+        &r1,
+        &mom,
+        &SubFundCategory::Living,
+        &merchant,
+        &500_000,
+        &BytesN::from_array(&env, &[1u8; 32]),
+        &false,
+    );
+    assert_eq!(tier1, ApprovalTier::AutoWithinLimit);
+    assert_eq!(token_client.balance(&merchant), 5_000_000_000_000);
+    assert_eq!(
+        client.try_execute_expense(&vault_id, &r1),
+        Err(Ok(ContractError::ProposalAlreadyExecuted))
+    );
+
+    // 2. 500,001 VND -> ContributorRequired, reserves balance, blocks self-approval & non-approver
+    let r2 = BytesN::from_array(&env, &[42u8; 32]);
+    let tier2 = client.create_expense_request(
+        &vault_id,
+        &r2,
+        &mom,
+        &SubFundCategory::Living,
+        &merchant,
+        &500_001,
+        &BytesN::from_array(&env, &[2u8; 32]),
+        &false,
+    );
+    assert_eq!(tier2, ApprovalTier::ContributorRequired);
+    assert_eq!(
+        client.try_approve_request(&vault_id, &r2, &mom),
+        Err(Ok(ContractError::SelfApprovalForbidden))
+    );
+    assert_eq!(
+        client.try_approve_request(&vault_id, &r2, &child),
+        Err(Ok(ContractError::UnauthorizedMember))
+    );
+    // Dad has CAN_APPROVE=true but CAN_CONTRIBUTE=false: stays Pending until admin (contributor) approves!
+    let status_after_dad = client.approve_request(&vault_id, &r2, &dad);
+    assert_eq!(status_after_dad, ProposalStatus::Pending);
+    assert_eq!(
+        client.try_approve_request(&vault_id, &r2, &dad),
+        Err(Ok(ContractError::DuplicateVote))
+    );
+    let status_after_admin = client.approve_request(&vault_id, &r2, &admin);
+    assert_eq!(status_after_admin, ProposalStatus::Approved);
+    client.execute_expense(&vault_id, &r2);
+    assert_eq!(token_client.balance(&merchant), 10_000_010_000_000);
+
+    // 3. 5,000,000 VND (exact large spend threshold) by child -> 3 eligible approvers (admin, mom, dad), quorum=2
+    let r3 = BytesN::from_array(&env, &[43u8; 32]);
+    let tier3 = client.create_expense_request(
+        &vault_id,
+        &r3,
+        &child,
+        &SubFundCategory::Living,
+        &merchant,
+        &5_000_000,
+        &BytesN::from_array(&env, &[3u8; 32]),
+        &false,
+    );
+    assert_eq!(tier3, ApprovalTier::Consensus2Of3);
+    // Concurrent spend exceeding remaining available balance (10M - 500k - 500,001 - 5M = 3,999,999) rejected
+    let r_over = BytesN::from_array(&env, &[44u8; 32]);
+    assert_eq!(
+        client.try_create_expense_request(
+            &vault_id,
+            &r_over,
+            &mom,
+            &SubFundCategory::Living,
+            &merchant,
+            &4_000_000,
+            &BytesN::from_array(&env, &[4u8; 32]),
+            &false,
+        ),
+        Err(Ok(ContractError::InsufficientAvailableBalance))
+    );
+    // Mom + Dad approve (2/3 votes) -> still missing contributor approval -> stays Pending!
+    assert_eq!(client.approve_request(&vault_id, &r3, &mom), ProposalStatus::Pending);
+    assert_eq!(client.approve_request(&vault_id, &r3, &dad), ProposalStatus::Pending);
+    // Admin (contributor) approves -> Approved!
+    assert_eq!(client.approve_request(&vault_id, &r3, &admin), ProposalStatus::Approved);
+    client.execute_expense(&vault_id, &r3);
+
+    // 4. Emergency spend within limit vs unauthorized vs non-emergency category
+    assert_eq!(
+        client.try_create_expense_request(
+            &vault_id,
+            &BytesN::from_array(&env, &[45u8; 32]),
+            &dad,
+            &SubFundCategory::Emergency,
+            &merchant,
+            &1_000_000,
+            &BytesN::from_array(&env, &[5u8; 32]),
+            &true,
+        ),
+        Err(Ok(ContractError::EmergencySpendForbidden))
+    );
+    let r_emerg = BytesN::from_array(&env, &[46u8; 32]);
+    let tier_emerg = client.create_expense_request(
+        &vault_id,
+        &r_emerg,
+        &mom,
+        &SubFundCategory::Emergency,
+        &merchant,
+        &2_000_000,
+        &BytesN::from_array(&env, &[6u8; 32]),
+        &true,
+    );
+    assert_eq!(tier_emerg, ApprovalTier::EmergencyAuto);
+
+    let state = client.get_vault_state(&vault_id);
+    assert_eq!(state.total_balance, 11_999_999);
+    assert_eq!(client.get_contract_fvnd_balance(&vault_id), 119_999_990_000_000);
+}
+
+#[test]
+fn test_early_rejection_expiry_cancel_transfer_and_rules_consensus() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|li| {
+        li.timestamp = 1_796_374_800;
+    });
+
+    let contract_id = env.register(FamilyVaultContract, ());
+    let client = FamilyVaultContractClient::new(&env, &contract_id);
+
+    let vault_id = BytesN::from_array(&env, &[50u8; 32]);
+    let issuer = Address::generate(&env);
+    let distributor = Address::generate(&env);
+    let admin = Address::generate(&env);
+    let mom = Address::generate(&env);
+    let dad = Address::generate(&env);
+    let merchant = Address::generate(&env);
+
+    let (sac_addr, sac_admin, _) = setup_fvnd_sac(&env, &issuer);
+    sac_admin.mint(&distributor, &200_000_000_000_000);
+
+    let members = vec![
+        &env,
+        MemberPermissions {
+            address: admin.clone(),
+            can_contribute: true,
+            can_request_spend: false,
+            can_approve: true,
+            can_emergency_spend: true,
+            is_primary_contributor: true,
+            active: true,
+        },
+        MemberPermissions {
+            address: mom.clone(),
+            can_contribute: false,
+            can_request_spend: true,
+            can_approve: true,
+            can_emergency_spend: true,
+            is_primary_contributor: false,
+            active: true,
+        },
+        MemberPermissions {
+            address: dad.clone(),
+            can_contribute: false,
+            can_request_spend: true,
+            can_approve: true,
+            can_emergency_spend: false,
+            is_primary_contributor: false,
+            active: true,
+        },
+    ];
+
+    client.initialize_vault(
+        &vault_id,
+        &admin,
+        &sac_addr,
+        &members,
+        &default_rules(),
+        &vec![&env, true, true, true, true, false],
+    );
+    client.record_contribution(
+        &vault_id,
+        &BytesN::from_array(&env, &[51u8; 32]),
+        &admin,
+        &distributor,
+        &10_000_000,
+        &vec![
+            &env,
+            ContributionAllocation {
+                category: SubFundCategory::Living,
+                amount_vnd: 10_000_000,
+            },
+        ],
+    );
+
+    // Early rejection: contributor rejects a ContributorRequired request -> immediately Rejected & released
+    let r_rej = BytesN::from_array(&env, &[52u8; 32]);
+    client.create_expense_request(
+        &vault_id,
+        &r_rej,
+        &mom,
+        &SubFundCategory::Living,
+        &merchant,
+        &1_000_000,
+        &BytesN::from_array(&env, &[1u8; 32]),
+        &false,
+    );
+    assert_eq!(client.get_vault_state(&vault_id).sub_funds.get(0).unwrap().locked_pending, 1_000_000);
+    assert_eq!(client.reject_request(&vault_id, &r_rej, &admin), ProposalStatus::Rejected);
+    assert_eq!(client.get_vault_state(&vault_id).sub_funds.get(0).unwrap().locked_pending, 0);
+
+    // Expiry releases lock and blocks late voting
+    let r_exp = BytesN::from_array(&env, &[53u8; 32]);
+    client.create_expense_request(
+        &vault_id,
+        &r_exp,
+        &mom,
+        &SubFundCategory::Living,
+        &merchant,
+        &2_000_000,
+        &BytesN::from_array(&env, &[2u8; 32]),
+        &false,
+    );
+    env.ledger().with_mut(|li| {
+        li.timestamp += 86_401;
+    });
+    assert_eq!(
+        client.try_approve_request(&vault_id, &r_exp, &admin),
+        Err(Ok(ContractError::ProposalExpired))
+    );
+    client.expire_request(&vault_id, &r_exp);
+    assert_eq!(client.get_vault_state(&vault_id).sub_funds.get(0).unwrap().locked_pending, 0);
+
+    // Internal Fund Transfer (Living -> Education) preserves total_balance
+    let t_id = BytesN::from_array(&env, &[54u8; 32]);
+    client.propose_fund_transfer(
+        &vault_id,
+        &t_id,
+        &mom,
+        &SubFundCategory::Living,
+        &SubFundCategory::Education,
+        &3_000_000,
+        &BytesN::from_array(&env, &[3u8; 32]),
+    );
+    assert_eq!(client.approve_fund_transfer(&vault_id, &t_id, &admin), ProposalStatus::Approved);
+    client.transfer_between_funds(&vault_id, &t_id);
+    let st_after_xfer = client.get_vault_state(&vault_id);
+    assert_eq!(st_after_xfer.total_balance, 10_000_000);
+    assert_eq!(st_after_xfer.sub_funds.get(0).unwrap().balance, 7_000_000);
+    assert_eq!(st_after_xfer.sub_funds.get(1).unwrap().balance, 3_000_000);
+
+    // Rule update: 100% consensus required; 1 reject rejects immediately; approved updates rules_version
+    let p_rej = BytesN::from_array(&env, &[55u8; 32]);
+    let mut new_rules = default_rules();
+    new_rules.per_tx_limit = 750_000;
+    client.propose_rule_update(
+        &vault_id,
+        &p_rej,
+        &admin,
+        &true,
+        &new_rules,
+        &false,
+        &vec![&env],
+        &false,
+        &vec![&env],
+        &false,
+        &vec![&env],
+    );
+    assert_eq!(client.reject_rule_update(&vault_id, &p_rej, &dad), ProposalStatus::Rejected);
+
+    let p_ok = BytesN::from_array(&env, &[56u8; 32]);
+    client.propose_rule_update(
+        &vault_id,
+        &p_ok,
+        &admin,
+        &true,
+        &new_rules,
+        &false,
+        &vec![&env],
+        &false,
+        &vec![&env],
+        &false,
+        &vec![&env],
+    );
+    assert_eq!(client.approve_rule_update(&vault_id, &p_ok, &mom), ProposalStatus::Pending);
+    assert_eq!(client.approve_rule_update(&vault_id, &p_ok, &dad), ProposalStatus::Approved);
+    let next_ver = client.execute_rule_update(&vault_id, &p_ok);
+    assert_eq!(next_ver, 2);
+    assert_eq!(client.get_vault_state(&vault_id).rules.per_tx_limit, 750_000);
 }

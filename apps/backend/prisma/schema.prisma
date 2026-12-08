@@ -58,6 +58,7 @@ enum SubFundCategory {
 enum ProposalType {
   UPDATE_LIMITS
   UPDATE_ALLOCATION
+  TOGGLE_SUBFUND
   UPDATE_PERMISSIONS
   TRANSFER_PRIMARY_CONTRIBUTOR
   CONFIRM_LEAVE_VAULT
@@ -69,6 +70,7 @@ enum ProposalStatus {
   REJECTED
   EXPIRED
   BLOCKED
+  CANCELLED
 }
 
 enum VoteDecision {
@@ -117,19 +119,38 @@ enum ApprovalTier {
 
 enum SpendStatus {
   PENDING_APPROVAL
+  APPROVED
   APPROVED_EXECUTING
   CONFIRMED
   REJECTED
   EXPIRED
+  CANCELLED
   FAILED
   BLOCKED
 }
 
+enum FinancialExecutionStatus {
+  NOT_STARTED
+  RESERVED
+  SUBMITTING
+  PENDING_CONFIRMATION
+  CONFIRMED
+  FAILED
+  RECONCILIATION_REQUIRED
+}
+
+enum VaultBackingType {
+  ONCHAIN_FVND_BACKED
+  SIMULATED_OFFCHAIN_DEMO
+}
+
 enum TransferStatus {
   PENDING_APPROVAL
+  APPROVED
   CONFIRMED
   REJECTED
   EXPIRED
+  CANCELLED
   FAILED
 }
 
@@ -151,6 +172,7 @@ enum LedgerStatus {
   CONFIRMED
   REJECTED
   EXPIRED
+  CANCELLED
   FAILED
 }
 
@@ -197,6 +219,8 @@ model User {
   spendRequests        SpendRequest[]
   spendApprovals       SpendApproval[]
   fundTransfers        FundTransfer[]
+  fundTransferVotes    FundTransferVote[]
+  vaultAttachments     VaultAttachment[]
   ledgerTransactions   Transaction[]
   notifications        Notification[]
 
@@ -263,10 +287,11 @@ model FamilyVault {
   name                  String      @db.VarChar(100)
   description           String?     @db.VarChar(255)
   createdByUserId       String      @map("created_by_user_id") @db.Uuid
-  stellarVaultPublicKey String      @unique @map("stellar_vault_public_key") @db.VarChar(56)
-  sorobanContractId     String      @map("soroban_contract_id") @db.VarChar(64)
-  contractVersion       String      @default("2.0.0") @map("contract_version") @db.VarChar(20)
-  status                VaultStatus @default(ACTIVE)
+  stellarVaultPublicKey String           @unique @map("stellar_vault_public_key") @db.VarChar(56)
+  sorobanContractId     String           @map("soroban_contract_id") @db.VarChar(64)
+  contractVersion       String           @default("3.0.0") @map("contract_version") @db.VarChar(20)
+  backingType           VaultBackingType @default(ONCHAIN_FVND_BACKED) @map("backing_type")
+  status                VaultStatus      @default(ACTIVE)
   createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -279,6 +304,7 @@ model FamilyVault {
   contributions     Contribution[]
   spendRequests     SpendRequest[]
   fundTransfers     FundTransfer[]
+  attachments       VaultAttachment[]
   transactions      Transaction[]
   blockchainRecords BlockchainRecord[]
   notifications     Notification[]
@@ -381,9 +407,11 @@ model RuleChangeProposal {
   proposedPayload             Json           @map("proposed_payload")
   eligibleApproverIdsSnapshot Json           @map("eligible_approver_ids_snapshot")
   rulesVersion                Int            @map("rules_version")
-  requiredVotes               Int            @map("required_votes")
-  status                      ProposalStatus @default(PENDING)
-  expiresAt                   DateTime       @map("expires_at") @db.Timestamptz(6)
+  requiredVotes               Int                      @map("required_votes")
+  status                      ProposalStatus           @default(PENDING)
+  executionStatus             FinancialExecutionStatus @default(NOT_STARTED) @map("execution_status")
+  stellarTxHash               String?                  @map("stellar_tx_hash") @db.VarChar(64)
+  expiresAt                   DateTime                 @map("expires_at") @db.Timestamptz(6)
   resolvedAt                  DateTime?      @map("resolved_at") @db.Timestamptz(6)
   createdAt                   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -464,27 +492,34 @@ model SpendRequest {
   subFundId                   String       @map("sub_fund_id") @db.Uuid
   requesterUserId             String       @map("requester_user_id") @db.Uuid
   amountVnd                   BigInt       @map("amount_vnd")
-  purpose                     String       @db.VarChar(255)
-  spendType                   SpendType    @default(MERCHANT_PAYMENT) @map("spend_type")
-  recipientInfo               String?      @map("recipient_info") @db.VarChar(255)
-  receiptImageUrl             String?      @map("receipt_image_url") @db.Text
-  isEmergency                 Boolean      @default(false) @map("is_emergency")
-  approvalTier                ApprovalTier @map("approval_tier")
-  requiredApprovals           Int          @default(0) @map("required_approvals")
-  requiresContributorApproval Boolean      @default(false) @map("requires_contributor_approval")
-  eligibleApproverIdsSnapshot Json         @map("eligible_approver_ids_snapshot")
-  rulesVersion                Int          @map("rules_version")
+  purpose                     String                   @db.VarChar(255)
+  description                 String?                  @db.Text
+  spendType                   SpendType                @default(MERCHANT_PAYMENT) @map("spend_type")
+  recipientInfo               String?                  @map("recipient_info") @db.VarChar(255)
+  recipientStellarAddress     String?                  @map("recipient_stellar_address") @db.VarChar(56)
+  receiptImageUrl             String?                  @map("receipt_image_url") @db.Text
+  attachmentId                String?                  @map("attachment_id") @db.Uuid
+  isEmergency                 Boolean                  @default(false) @map("is_emergency")
+  approvalTier                ApprovalTier             @map("approval_tier")
+  requiredApprovals           Int                      @default(0) @map("required_approvals")
+  requiresContributorApproval Boolean                  @default(false) @map("requires_contributor_approval")
+  eligibleApproverIdsSnapshot Json                     @map("eligible_approver_ids_snapshot")
+  rulesVersion                Int                      @map("rules_version")
   status                      SpendStatus
-  blockedReason               String?      @map("blocked_reason") @db.VarChar(255)
-  idempotencyKey              String       @unique @map("idempotency_key") @db.Uuid
-  expiresAt                   DateTime?    @map("expires_at") @db.Timestamptz(6)
-  resolvedAt                  DateTime?    @map("resolved_at") @db.Timestamptz(6)
-  createdAt                   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  executionStatus             FinancialExecutionStatus @default(NOT_STARTED) @map("execution_status")
+  stellarTxHash               String?                  @map("stellar_tx_hash") @db.VarChar(64)
+  blockedReason               String?                  @map("blocked_reason") @db.VarChar(255)
+  idempotencyKey              String                   @unique @map("idempotency_key") @db.Uuid
+  expiresAt                   DateTime?                @map("expires_at") @db.Timestamptz(6)
+  resolvedAt                  DateTime?                @map("resolved_at") @db.Timestamptz(6)
+  executedAt                  DateTime?                @map("executed_at") @db.Timestamptz(6)
+  createdAt                   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  vault     FamilyVault     @relation(fields: [vaultId], references: [id], onDelete: Cascade)
-  subFund   SubFund         @relation(fields: [subFundId], references: [id])
-  requester User            @relation(fields: [requesterUserId], references: [id])
-  approvals SpendApproval[]
+  vault      FamilyVault      @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  subFund    SubFund          @relation(fields: [subFundId], references: [id])
+  requester  User             @relation(fields: [requesterUserId], references: [id])
+  attachment VaultAttachment? @relation(fields: [attachmentId], references: [id])
+  approvals  SpendApproval[]
 
   @@index([vaultId, status, createdAt(sort: Desc)])
   @@map("spend_requests")
@@ -508,25 +543,85 @@ model SpendApproval {
 
 // 15. fund_transfers
 model FundTransfer {
-  id              String         @id @default(uuid()) @db.Uuid
-  vaultId         String         @map("vault_id") @db.Uuid
-  fromSubFundId   String         @map("from_sub_fund_id") @db.Uuid
-  toSubFundId     String         @map("to_sub_fund_id") @db.Uuid
-  requesterUserId String         @map("requester_user_id") @db.Uuid
-  amountVnd       BigInt         @map("amount_vnd")
-  reason          String         @db.VarChar(255)
-  status          TransferStatus
-  idempotencyKey  String         @unique @map("idempotency_key") @db.Uuid
-  expiresAt       DateTime?      @map("expires_at") @db.Timestamptz(6)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                          String                   @id @default(uuid()) @db.Uuid
+  vaultId                     String                   @map("vault_id") @db.Uuid
+  fromSubFundId               String                   @map("from_sub_fund_id") @db.Uuid
+  toSubFundId                 String                   @map("to_sub_fund_id") @db.Uuid
+  requesterUserId             String                   @map("requester_user_id") @db.Uuid
+  amountVnd                   BigInt                   @map("amount_vnd")
+  reason                      String                   @db.VarChar(255)
+  requiredApprovals           Int                      @default(1) @map("required_approvals")
+  requiresContributorApproval Boolean                  @default(true) @map("requires_contributor_approval")
+  eligibleApproverIdsSnapshot Json                     @default("[]") @map("eligible_approver_ids_snapshot")
+  rulesVersion                Int                      @default(1) @map("rules_version")
+  status                      TransferStatus
+  executionStatus             FinancialExecutionStatus @default(RESERVED) @map("execution_status")
+  stellarTxHash               String?                  @map("stellar_tx_hash") @db.VarChar(64)
+  idempotencyKey              String                   @unique @map("idempotency_key") @db.Uuid
+  expiresAt                   DateTime?                @map("expires_at") @db.Timestamptz(6)
+  resolvedAt                  DateTime?                @map("resolved_at") @db.Timestamptz(6)
+  createdAt                   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  vault       FamilyVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
-  fromSubFund SubFund     @relation("TransferFrom", fields: [fromSubFundId], references: [id])
-  toSubFund   SubFund     @relation("TransferTo", fields: [toSubFundId], references: [id])
-  requester   User        @relation(fields: [requesterUserId], references: [id])
+  vault       FamilyVault        @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  fromSubFund SubFund            @relation("TransferFrom", fields: [fromSubFundId], references: [id])
+  toSubFund   SubFund            @relation("TransferTo", fields: [toSubFundId], references: [id])
+  requester   User               @relation(fields: [requesterUserId], references: [id])
+  votes       FundTransferVote[]
 
   @@index([vaultId, createdAt(sort: Desc)])
   @@map("fund_transfers")
+}
+
+// 15b. fund_transfer_votes
+model FundTransferVote {
+  id         String       @id @default(uuid()) @db.Uuid
+  transferId String       @map("transfer_id") @db.Uuid
+  voterUserId String      @map("voter_user_id") @db.Uuid
+  decision   VoteDecision
+  comment    String?      @db.Text
+  votedAt    DateTime     @default(now()) @map("voted_at") @db.Timestamptz(6)
+
+  transfer FundTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  voter    User         @relation(fields: [voterUserId], references: [id])
+
+  @@unique([transferId, voterUserId])
+  @@map("fund_transfer_votes")
+}
+
+// 20. vault_attachments (Local receipt attachment storage adapter with vault isolation)
+model VaultAttachment {
+  id               String   @id @default(uuid()) @db.Uuid
+  vaultId          String   @map("vault_id") @db.Uuid
+  uploadedByUserId String   @map("uploaded_by_user_id") @db.Uuid
+  originalFilename String   @map("original_filename") @db.VarChar(255)
+  storedFilename   String   @unique @map("stored_filename") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int      @map("size_bytes")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vault         FamilyVault    @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  uploadedBy    User           @relation(fields: [uploadedByUserId], references: [id])
+  spendRequests SpendRequest[]
+
+  @@index([vaultId])
+  @@map("vault_attachments")
+}
+
+// 21. contract_deployments (Stellar Deployment Registry mirrored in DB)
+model ContractDeployment {
+  id            String         @id @default(uuid()) @db.Uuid
+  network       StellarNetwork @default(STELLAR_TESTNET)
+  contractName  String         @map("contract_name") @db.VarChar(80)
+  version       String         @db.VarChar(20)
+  contractId    String         @unique @map("contract_id") @db.VarChar(64)
+  assetCode     String         @default("FVND") @map("asset_code") @db.VarChar(12)
+  assetIssuer   String         @map("asset_issuer") @db.VarChar(56)
+  sacContractId String         @map("sac_contract_id") @db.VarChar(64)
+  deployTxHash  String?        @map("deploy_tx_hash") @db.VarChar(64)
+  isActive      Boolean        @default(true) @map("is_active")
+  deployedAt    DateTime       @default(now()) @map("deployed_at") @db.Timestamptz(6)
+
+  @@map("contract_deployments")
 }
 
 // 16. transactions (Unified ledger for history & reports)

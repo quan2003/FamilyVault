@@ -155,16 +155,20 @@ class FamilyHubScreen extends ConsumerWidget {
               icon: Icons.verified_user_outlined,
               title: 'Xác thực Blockchain & Đối soát',
               subtitle:
-                  'Kiểm tra Stellar Testnet, Soroban Contract v2 & FVND SAC',
+                  'Kiểm tra Stellar Testnet, Soroban Contract v3 & FVND SAC',
               onTap: () => context.push('/vault/$vaultId/blockchain'),
             ),
             _HubTile(
+              icon: Icons.swap_horiz,
+              title: 'Điều chuyển giữa các quỹ',
+              subtitle: 'Chuyển ngân sách nội bộ giữa các quỹ đang hoạt động',
+              onTap: () => context.push('/vault/$vaultId/transfers'),
+            ),
+            _HubTile(
               icon: Icons.rule_folder_outlined,
-              title: 'Quy tắc của nhà (Phase 3)',
-              subtitle: l10n.phase3RulesNotice,
-              onTap: () => ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(l10n.phase3RulesNotice))),
+              title: 'Quy tắc & Đồng thuận 100%',
+              subtitle: 'Hạn mức, phân bổ, phân quyền & bàn giao người đóng góp chính',
+              onTap: () => context.push('/vault/$vaultId/rules'),
             ),
           ],
           _HubTile(

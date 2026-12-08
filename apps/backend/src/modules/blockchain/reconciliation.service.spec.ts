@@ -113,5 +113,92 @@ describe('ReconciliationService', () => {
 
     expect(subFundUpdate).not.toHaveBeenCalled();
   });
+
+  it('recovers interrupted SPEND_EXECUTION when on-chain tx succeeded without double-deducting, and preserves reservation while PENDING_CONFIRMATION', async () => {
+    const confirmedSpendRec = {
+      id: 'bc-spend-1',
+      vaultId: 'v1',
+      transactionId: 'tx-s1',
+      referenceType: 'SPEND_EXECUTION',
+      referenceId: 'req-1',
+      txHash: 'spendtx123',
+      syncStatus: 'RECONCILIATION_REQUIRED',
+    };
+    const subFundUpdate = jest.fn().mockResolvedValue({});
+    const spendUpdate = jest.fn().mockResolvedValue({});
+
+    const prisma = {
+      blockchainRecord: {
+        findMany: jest.fn().mockResolvedValue([confirmedSpendRec]),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          $queryRaw: jest.fn().mockResolvedValue([]),
+          spendRequest: {
+            findUnique: jest.fn().mockResolvedValue({
+              id: 'req-1',
+              subFundId: 'sf-1',
+              amountVnd: 1500000n,
+              approvalTier: 'CONTRIBUTOR_REQUIRED',
+              executionStatus: 'RECONCILIATION_REQUIRED',
+            }),
+            update: spendUpdate,
+          },
+          subFund: {
+            findUnique: jest.fn().mockResolvedValue({ id: 'sf-1', lockedPendingVnd: 1500000n }),
+            update: subFundUpdate,
+          },
+          transaction: { update: jest.fn().mockResolvedValue({}) },
+          blockchainRecord: { update: jest.fn().mockResolvedValue({}) },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const blockchainService = {
+      queryTransactionStatus: jest.fn().mockResolvedValue({
+        status: 'CONFIRMED',
+        ledgerSequence: 6089000n,
+      }),
+    } as unknown as BlockchainService;
+
+    const svc = new ReconciliationService(
+      prisma,
+      blockchainService,
+      { log: jest.fn() } as unknown as AuditService,
+    );
+    const res = await svc.reconcileVaultPendingRecords('v1', 'u1');
+    expect(res.results[0].newStatus).toBe('CONFIRMED');
+    expect(subFundUpdate).toHaveBeenCalledWith({
+      where: { id: 'sf-1' },
+      data: {
+        balanceVnd: { decrement: 1500000n },
+        lockedPendingVnd: { decrement: 1500000n },
+      },
+    });
+    expect(spendUpdate).toHaveBeenCalled();
+
+    // Verify PENDING_CONFIRMATION keeps reservation untouched
+    const pendingBcUpdate = jest.fn().mockResolvedValue({});
+    const pendingPrisma = {
+      blockchainRecord: {
+        findMany: jest.fn().mockResolvedValue([{ ...confirmedSpendRec, syncStatus: 'PENDING_CONFIRMATION' }]),
+        update: pendingBcUpdate,
+      },
+    } as unknown as PrismaService;
+    const pendingSvc = new ReconciliationService(
+      pendingPrisma,
+      {
+        queryTransactionStatus: jest.fn().mockResolvedValue({ status: 'PENDING_CONFIRMATION', ledgerSequence: null }),
+      } as unknown as BlockchainService,
+      { log: jest.fn() } as unknown as AuditService,
+    );
+    const pendingOut = await pendingSvc.reconcileVaultPendingRecords('v1', 'u1');
+    expect(pendingOut.results[0].newStatus).toBe('PENDING_CONFIRMATION');
+    expect(pendingBcUpdate).toHaveBeenCalledWith({
+      where: { id: 'bc-spend-1' },
+      data: { retryCount: { increment: 1 } },
+    });
+  });
 });
 

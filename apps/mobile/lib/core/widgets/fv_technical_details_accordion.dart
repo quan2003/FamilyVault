@@ -46,12 +46,13 @@ class FvTechnicalDetailsAccordion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: FvColors.surfaceCard,
+    return Material(
+      color: FvColors.surfaceCard,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(FvSpacing.radiusCard),
-        border: Border.all(color: FvColors.borderDefault),
+        side: const BorderSide(color: FvColors.borderDefault),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(

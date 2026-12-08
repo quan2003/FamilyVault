@@ -5,8 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { SubFundCategory, VaultStatus } from '@prisma/client';
+import { SubFundCategory, VaultBackingType, VaultStatus } from '@prisma/client';
 import * as crypto from 'crypto';
+import { getVietnamMonthWindowUtc } from '../../common/finance/approval-policy';
 import { PrismaService } from '../prisma/prisma.module';
 import { CustodialKmsService } from '../crypto/custodial-kms.service';
 import { AuditService } from '../audit/audit.service';
@@ -139,7 +140,8 @@ export class VaultsService {
           createdByUserId: userId,
           stellarVaultPublicKey: vaultKeyPayload.stellarPublicKey,
           sorobanContractId: networkConfig.familyVaultContractId || 'NOT_DEPLOYED',
-          contractVersion: '2.0.0',
+          contractVersion: '3.0.0',
+          backingType: VaultBackingType.ONCHAIN_FVND_BACKED,
           status: VaultStatus.ACTIVE,
         },
       });
@@ -216,6 +218,7 @@ export class VaultsService {
 
     if (networkConfig.isConfigured) {
       const txRes = await this.blockchainService.initializeVaultOnChain({
+        contractId: networkConfig.familyVaultContractId,
         vaultId,
         adminUserId: userId,
         adminPublicKey: userKey.stellarPublicKey,
@@ -277,6 +280,7 @@ export class VaultsService {
         stellarVaultPublicKey: createdVault.stellarVaultPublicKey,
         sorobanContractId: createdVault.sorobanContractId,
         contractVersion: createdVault.contractVersion,
+        backingType: createdVault.backingType,
       },
       defaultInvite,
       onChainInit,
@@ -306,6 +310,9 @@ export class VaultsService {
         displayRole: m.displayRole,
         isPrimaryContributor: m.isPrimaryContributor,
         memberCount: m.vault._count.members,
+        contractVersion: m.vault.contractVersion,
+        backingType: m.vault.backingType,
+        isOnChainBacked: m.vault.backingType === 'ONCHAIN_FVND_BACKED',
         totalAssetsVnd: totalAssetsVnd.toString(),
         permissions: {
           canContribute: m.canContribute,
@@ -319,46 +326,69 @@ export class VaultsService {
   }
 
   async getVaultSummary(userId: string, vaultId: string) {
-    const [vault, currentMember, pendingSpendCount, unreadNotificationsCount, recentTxs] =
-      await Promise.all([
-        this.prisma.familyVault.findUnique({
-          where: { id: vaultId },
-          include: {
-            subFunds: { orderBy: { category: 'asc' } },
-            rules: true,
-            blockchainRecords: {
-              where: { syncStatus: 'CONFIRMED' },
-              orderBy: { confirmedAt: 'desc' },
-              take: 1,
-            },
+    const { monthStartUtc, nextMonthStartUtc } = getVietnamMonthWindowUtc();
+    const [
+      vault,
+      currentMember,
+      pendingSpendCount,
+      unreadNotificationsCount,
+      recentTxs,
+      monthlySpends,
+    ] = await Promise.all([
+      this.prisma.familyVault.findUnique({
+        where: { id: vaultId },
+        include: {
+          subFunds: { orderBy: { category: 'asc' } },
+          rules: true,
+          blockchainRecords: {
+            where: { syncStatus: 'CONFIRMED' },
+            orderBy: { confirmedAt: 'desc' },
+            take: 1,
           },
-        }),
-        this.prisma.vaultMember.findUnique({
-          where: { vaultId_userId: { vaultId, userId } },
-        }),
-        this.prisma.spendRequest.count({
-          where: { vaultId, status: 'PENDING_APPROVAL' },
-        }),
-        this.prisma.notification.count({
-          where: { userId, isRead: false },
-        }),
-        this.prisma.transaction.findMany({
-          where: { vaultId },
-          orderBy: { occurredAt: 'desc' },
-          take: 10,
-          include: {
-            actor: { select: { id: true, fullName: true } },
-            subFund: { select: { id: true, name: true, category: true } },
-            blockchainRecord: {
-              select: { txHash: true, syncStatus: true, isSimulatedFiatLeg: true },
-            },
+        },
+      }),
+      this.prisma.vaultMember.findUnique({
+        where: { vaultId_userId: { vaultId, userId } },
+      }),
+      this.prisma.spendRequest.count({
+        where: { vaultId, status: 'PENDING_APPROVAL' },
+      }),
+      this.prisma.notification.count({
+        where: { userId, isRead: false },
+      }),
+      this.prisma.transaction.findMany({
+        where: { vaultId },
+        orderBy: { occurredAt: 'desc' },
+        take: 10,
+        include: {
+          actor: { select: { id: true, fullName: true } },
+          subFund: { select: { id: true, name: true, category: true } },
+          blockchainRecord: {
+            select: { txHash: true, syncStatus: true, isSimulatedFiatLeg: true },
           },
-        }),
-      ]);
+        },
+      }),
+      this.prisma.transaction.findMany({
+        where: {
+          vaultId,
+          txType: { in: ['SPEND', 'EMERGENCY_SPEND'] },
+          status: 'CONFIRMED',
+          occurredAt: { gte: monthStartUtc, lt: nextMonthStartUtc },
+        },
+        select: { txType: true, amountVnd: true },
+      }),
+    ]);
 
     if (!vault || !currentMember) {
       throw new NotFoundException({ code: 'VAULT_NOT_FOUND', message: 'Không tìm thấy quỹ.' });
     }
+
+    const familySpentThisMonthVnd = monthlySpends
+      .filter((t) => t.txType === 'SPEND')
+      .reduce((acc, t) => acc + t.amountVnd, 0n);
+    const emergencySpentThisMonthVnd = monthlySpends
+      .filter((t) => t.txType === 'EMERGENCY_SPEND')
+      .reduce((acc, t) => acc + t.amountVnd, 0n);
 
     const orderedSubFunds = SUB_FUND_ORDER.map((cat) =>
       vault.subFunds.find((sf) => sf.category === cat),
@@ -377,7 +407,13 @@ export class VaultsService {
         stellarVaultPublicKey: vault.stellarVaultPublicKey,
         sorobanContractId: vault.sorobanContractId,
         contractVersion: vault.contractVersion,
+        backingType: vault.backingType,
+        isOnChainBacked: vault.backingType === 'ONCHAIN_FVND_BACKED',
         hasConfirmedOnChain: vault.blockchainRecords.length > 0,
+      },
+      monthlyStats: {
+        familySpentThisMonthVnd: familySpentThisMonthVnd.toString(),
+        emergencySpentThisMonthVnd: emergencySpentThisMonthVnd.toString(),
       },
       currentMember: {
         id: currentMember.id,
@@ -852,12 +888,23 @@ export class VaultsService {
         tx,
       );
 
-      return { vaultId: inv.vaultId, vaultName: inv.vault.name, member };
+      return {
+        vaultId: inv.vaultId,
+        vaultName: inv.vault.name,
+        sorobanContractId: inv.vault.sorobanContractId,
+        backingType: inv.vault.backingType,
+        member,
+      };
     });
 
-    // Best-effort sync of member list onto Soroban contract if vault is deployed on Testnet
+    // Best-effort sync of member list onto Soroban contract if vault is real on-chain Testnet vault
     const netCfg = this.blockchainService.getPublicNetworkConfig();
-    if (netCfg.isConfigured) {
+    if (
+      netCfg.isConfigured &&
+      result.backingType === 'ONCHAIN_FVND_BACKED' &&
+      result.sorobanContractId.startsWith('C') &&
+      result.sorobanContractId !== 'CDEMO_PHASE1_CONTRACT_PLACEHOLDER'
+    ) {
       const primary = await this.prisma.vaultMember.findFirst({
         where: { vaultId: result.vaultId, status: 'ACTIVE', isPrimaryContributor: true },
       });
@@ -876,6 +923,7 @@ export class VaultsService {
         if (primaryKey) {
           try {
             await this.blockchainService.syncVaultMembersOnChain({
+              contractId: result.sorobanContractId,
               vaultId: result.vaultId,
               callerUserId: primary.userId,
               callerPublicKey: primaryKey.stellarPublicKey,

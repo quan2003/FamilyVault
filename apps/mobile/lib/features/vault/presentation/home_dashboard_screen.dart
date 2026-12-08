@@ -10,7 +10,6 @@ import '../../../core/widgets/fv_money_text.dart';
 import '../../../core/widgets/fv_state_view.dart';
 import '../../../core/widgets/fv_status_badge.dart';
 import '../../../core/widgets/fv_sub_fund_card.dart';
-import '../../../l10n/app_localizations.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../domain/vault_models.dart';
 import 'vault_provider.dart';
@@ -117,7 +116,6 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
     final dash = ref.watch(vaultDashboardProvider);
 
@@ -414,11 +412,21 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: FilledButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(l10n.phase3SpendNotice)),
-                            );
-                          },
+                          onPressed:
+                              (summary.canRequestSpend ||
+                                  summary.canEmergencySpend)
+                              ? () => context.push(
+                                  '/vault/${summary.vaultId}/spend/request',
+                                )
+                              : () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Tài khoản của bạn chưa có quyền gửi yêu cầu chi.',
+                                      ),
+                                    ),
+                                  );
+                                },
                           style: FilledButton.styleFrom(
                             backgroundColor: FvColors.accentPeach,
                             foregroundColor: FvColors.textPrimary,

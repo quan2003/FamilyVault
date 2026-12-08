@@ -24,13 +24,13 @@
 | :--- | :--- |
 | **Mật khẩu** | Hash bằng `bcryptjs` (`cost = 12`) hoặc `Argon2id`, tối thiểu 8 ký tự. Đăng nhập chính bằng **Email + Password**; không dùng OTP SMS. Chống brute-force đăng nhập (`5 lần sai / 15 phút`). |
 | **Recovery Code một lần** | Sinh 8 mã ngẫu nhiên bằng CSPRNG (`crypto.randomBytes`), hiển thị 1 lần duy nhất cho người dùng, lưu dưới dạng **SHA-256 + salt / Argon2 hash** trong `recovery_codes`. Giới hạn số lần thử (`tối đa 5 lần sai`), đánh dấu `used_at` ngay khi dùng, và **thu hồi toàn bộ `refresh_tokens` cũ** khi khôi phục thành công. |
-| **Re-authentication** | Thao tác bảo mật nhạy cảm (tạo lại Recovery Codes, thu hồi toàn bộ phiên khác, đổi mật khẩu) bắt buộc xác thực lại mật khẩu hiện tại (`POST /auth/reauth` hoặc gửi kèm `currentPassword`). |
+| **Re-authentication** | Thao tác bảo mật nhạy cảm (tạo lại Recovery Codes, thu hồi phiên khác, đổi mật khẩu, chi tiêu khẩn cấp, khoản chi >= ngưỡng chi lớn, đề xuất/biểu quyết quy tắc) bắt buộc xác thực lại mật khẩu hiện tại (`POST /auth/reauth` -> `reauthToken`). |
 | **Admin Guardrail** | Admin hệ thống (Web Admin) **không có quyền** đặt lại mật khẩu người dùng tùy ý, không được bỏ qua xác minh tài khoản và không được sửa số dư hay bỏ qua quy tắc phê duyệt. |
 | **Sinh trắc học (Phase 5)** | Chỉ phục vụ mở khóa cục bộ trên thiết bị, **không bao giờ thay thế** JWT, RBAC hay kiểm tra ủy quyền giao dịch ở Backend. |
 | **JWT & Refresh Token** | Access Token ngắn hạn (`15 phút`, RS256/HS256); Refresh Token (`7 ngày`) lưu bằng `FlutterSecureStorage` trên mobile và lưu bản hash SHA-256 trong `refresh_tokens`; áp dụng **Refresh Token Rotation** (phát hiện tái sử dụng token cũ -> thu hồi toàn bộ chuỗi phiên). |
 | **RBAC Per-Vault (`VaultPermissionGuard`)** | Mọi API có `:vaultId` bắt buộc xác minh `user_id` từ JWT là `ACTIVE` member của chính `vault_id` đó và sở hữu đúng permission (`can_contribute`, `can_request_spend`, `can_approve`, `can_emergency_spend`, `can_manage_members`). |
 | **Input Validation & Anti-Tampering** | Sử dụng `class-validator` (`whitelist: true, forbidNonWhitelisted: true`); **tuyệt đối bỏ qua và không nhận** `userId`, `balance`, `status`, `fxRate` trực tiếp từ request body Client. |
-| **Upload Hóa đơn** | Kiểm tra Magic Bytes (`JPEG`/`PNG`/`WebP`), giới hạn `<= 5MB`, đổi tên UUID, strip EXIF GPS metadata trước khi lưu. |
+| **Upload Hóa đơn & Cách ly Vault** | `AttachmentsModule` kiểm tra Magic Bytes (`JPEG`/`PNG`/`WebP`), giới hạn `<= 5MB`, lưu tách biệt ở `uploads/receipts/` ngoài repo, gắn `vault_attachments.vault_id` và chỉ cho phép tải về qua `VaultMemberGuard` (chặn truy cập chéo vault `403`). |
 
 ---
 
@@ -42,8 +42,10 @@
    - Kiểm tra `balance_vnd - locked_pending_vnd >= amount_vnd` ngay bên trong lock.
 3. **Idempotency-Key:**
    - Lưu bảng/cache khóa `idempotency_key` (gắn với `user_id` và `endpoint`). Nếu nhận lại cùng `Idempotency-Key`, trả về đúng kết quả ban đầu (hoặc `409 Conflict` nếu đang in-flight), tuyệt đối không thực thi giao dịch lần 2.
-4. **Xử lý Lỗi Đồng bộ DB ↔ Blockchain:**
-   - Thực hiện theo mẫu Outbox / State Machine: `PENDING_ONCHAIN` -> submit Stellar -> `CONFIRMED` | `NEEDS_RECONCILIATION`. Không bao giờ trừ tiền vĩnh viễn nếu chưa xác nhận hoặc chưa đối soát, và không bao giờ giải ngân 2 lần cho cùng `spend_request_id`.
+4. **Xử lý Lỗi Đồng bộ DB ↔ Blockchain (`DEC-21`):**
+   - Tách bạch `approval_status` và `execution_status`: `NOT_STARTED` / `RESERVED` -> `SUBMITTING` -> `PENDING_CONFIRMATION` -> `CONFIRMED` | `FAILED` | `RECONCILIATION_REQUIRED`. Không bao giờ nhả khóa số dư khi còn `PENDING_CONFIRMATION` / `RECONCILIATION_REQUIRED` và không giải ngân 2 lần cho cùng `spend_request_id` (`ProposalAlreadyExecuted` trên Soroban + row lock DB).
+5. **Chặn giả mạo tài sản & Seed môi trường sản xuất (`DEC-19`):**
+   - Vault `SIMULATED_OFFCHAIN_DEMO` (`"Nhà Lan"`) bị chặn giải ngân FVND on-chain (`SIMULATED_SEED_VAULT_NO_ONCHAIN_FVND`); `prisma/seed.ts` ném lỗi chặn chạy nếu `NODE_ENV === 'production'`.
 
 ---
 

@@ -55,3 +55,7 @@ logs/
 infrastructure/backups/
 apps/backend/uploads/
 
+
+# Phase 3 root runtime uploads & emulator screenshots
+uploads/
+evidence/

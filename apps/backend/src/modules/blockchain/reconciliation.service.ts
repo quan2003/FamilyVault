@@ -31,11 +31,14 @@ export class ReconciliationService {
       take: 30,
     });
 
-    const onChainState = await this.blockchainService.simulateVaultStateRead(vaultId);
+    const onChainState = await this.blockchainService.simulateVaultStateRead(
+      vaultId,
+      vault.sorobanContractId,
+    );
     const onChainTotalVnd = onChainState.onChainTotalVnd;
 
     const isMatched =
-      onChainTotalVnd !== null
+      vault.backingType === 'ONCHAIN_FVND_BACKED' && onChainTotalVnd !== null
         ? dbTotalVnd === onChainTotalVnd &&
           (onChainState.contractFvndBalanceBaseUnits === null ||
             onChainState.contractFvndBalanceBaseUnits >= onChainTotalVnd * 10_000_000n)
@@ -44,6 +47,8 @@ export class ReconciliationService {
     return {
       ...this.blockchainService.getPublicNetworkConfig(),
       vaultId: vault.id,
+      backingType: vault.backingType,
+      isOnChainBacked: vault.backingType === 'ONCHAIN_FVND_BACKED',
       stellarVaultPublicKey: vault.stellarVaultPublicKey,
       sorobanContractId: vault.sorobanContractId,
       contractVersion: vault.contractVersion,
@@ -137,6 +142,81 @@ export class ReconciliationService {
                 });
               }
             }
+          } else if (rec.referenceType === 'SPEND_EXECUTION') {
+            await tx.$queryRaw`SELECT id FROM spend_requests WHERE id = ${rec.referenceId}::uuid FOR UPDATE`;
+            const spendReq = await tx.spendRequest.findUnique({
+              where: { id: rec.referenceId },
+            });
+            if (spendReq && spendReq.executionStatus !== 'CONFIRMED') {
+              await tx.$queryRaw`SELECT id FROM sub_funds WHERE id = ${spendReq.subFundId}::uuid FOR UPDATE`;
+              const sf = await tx.subFund.findUnique({
+                where: { id: spendReq.subFundId },
+              });
+              if (sf) {
+                const deductLock =
+                  sf.lockedPendingVnd >= spendReq.amountVnd &&
+                  spendReq.approvalTier !== 'AUTO_WITHIN_LIMIT' &&
+                  spendReq.approvalTier !== 'EMERGENCY_AUTO'
+                    ? spendReq.amountVnd
+                    : 0n;
+                await tx.subFund.update({
+                  where: { id: sf.id },
+                  data: {
+                    balanceVnd: { decrement: spendReq.amountVnd },
+                    lockedPendingVnd: { decrement: deductLock },
+                  },
+                });
+              }
+              await tx.spendRequest.update({
+                where: { id: spendReq.id },
+                data: {
+                  status: 'APPROVED',
+                  executionStatus: 'CONFIRMED',
+                  stellarTxHash: rec.txHash,
+                  executedAt: new Date(),
+                },
+              });
+              if (rec.transactionId) {
+                await tx.transaction.update({
+                  where: { id: rec.transactionId },
+                  data: { status: 'CONFIRMED' },
+                });
+              }
+            }
+          } else if (rec.referenceType === 'FUND_TRANSFER') {
+            const xfer = await tx.fundTransfer.findUnique({
+              where: { id: rec.referenceId },
+            });
+            if (xfer && xfer.executionStatus !== 'CONFIRMED') {
+              const ids = [xfer.fromSubFundId, xfer.toSubFundId].sort();
+              for (const sfId of ids) {
+                await tx.$queryRaw`SELECT id FROM sub_funds WHERE id = ${sfId}::uuid FOR UPDATE`;
+              }
+              await tx.subFund.update({
+                where: { id: xfer.fromSubFundId },
+                data: {
+                  balanceVnd: { decrement: xfer.amountVnd },
+                  lockedPendingVnd: { decrement: xfer.amountVnd },
+                },
+              });
+              await tx.subFund.update({
+                where: { id: xfer.toSubFundId },
+                data: { balanceVnd: { increment: xfer.amountVnd } },
+              });
+              await tx.fundTransfer.update({
+                where: { id: xfer.id },
+                data: {
+                  status: 'CONFIRMED',
+                  executionStatus: 'CONFIRMED',
+                  stellarTxHash: rec.txHash,
+                  resolvedAt: new Date(),
+                },
+              });
+              await tx.transaction.updateMany({
+                where: { referenceType: 'FUND_TRANSFER', referenceId: xfer.id },
+                data: { status: 'CONFIRMED' },
+              });
+            }
           }
 
           await tx.blockchainRecord.update({
@@ -179,6 +259,16 @@ export class ReconciliationService {
             await tx.contribution.updateMany({
               where: { id: rec.referenceId, status: { not: 'CONFIRMED' } },
               data: { status: 'FAILED' },
+            });
+          } else if (rec.referenceType === 'SPEND_EXECUTION') {
+            await tx.spendRequest.updateMany({
+              where: { id: rec.referenceId, executionStatus: { not: 'CONFIRMED' } },
+              data: { executionStatus: 'FAILED' },
+            });
+          } else if (rec.referenceType === 'FUND_TRANSFER') {
+            await tx.fundTransfer.updateMany({
+              where: { id: rec.referenceId, executionStatus: { not: 'CONFIRMED' } },
+              data: { executionStatus: 'FAILED' },
             });
           }
 

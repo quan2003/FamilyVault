@@ -12,6 +12,11 @@ import { BlockchainModule } from './modules/blockchain/blockchain.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { VaultsModule } from './modules/vaults/vaults.module';
 import { ContributionsModule } from './modules/contributions/contributions.module';
+import { AttachmentsModule } from './modules/attachments/attachments.module';
+import { SpendModule } from './modules/spend/spend.module';
+import { TransfersModule } from './modules/transfers/transfers.module';
+import { GovernanceModule } from './modules/governance/governance.module';
+import { TransactionsModule } from './modules/transactions/transactions.module';
 
 @Module({
   imports: [
@@ -33,6 +38,11 @@ import { ContributionsModule } from './modules/contributions/contributions.modul
     NotificationsModule,
     VaultsModule,
     ContributionsModule,
+    AttachmentsModule,
+    SpendModule,
+    TransfersModule,
+    GovernanceModule,
+    TransactionsModule,
   ],
 })
 export class AppModule {}

@@ -91,6 +91,8 @@ class VaultDashboardNotifier extends Notifier<VaultsDashboardState> {
     await loadDashboard(preferVaultId: vaultId);
   }
 
+  Future<void> refresh() => loadDashboard();
+
   void toggleHideBalance() {
     state = state.copyWith(hideBalance: !state.hideBalance);
   }

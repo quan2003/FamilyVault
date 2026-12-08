@@ -10,16 +10,21 @@ import '../features/auth/presentation/security_settings_screen.dart';
 import '../features/auth/presentation/splash_screen.dart';
 import '../features/blockchain/presentation/blockchain_verification_screen.dart';
 import '../features/contribution/presentation/contribute_flow_screens.dart';
+import '../features/governance/presentation/family_rules_screen.dart';
 import '../features/notifications/presentation/notifications_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/shell/presentation/main_shell_screen.dart';
+import '../features/spend/presentation/approvals_tab_screen.dart';
+import '../features/spend/presentation/request_spend_screen.dart';
+import '../features/spend/presentation/spend_detail_screen.dart';
+import '../features/transactions/presentation/history_tab_screen.dart';
+import '../features/transfers/presentation/transfer_funds_screen.dart';
 import '../features/vault/presentation/create_vault_screen.dart';
 import '../features/vault/presentation/home_dashboard_screen.dart';
 import '../features/vault/presentation/invite_members_screen.dart';
 import '../features/vault/presentation/join_vault_screen.dart';
 import '../features/vault/presentation/members_screen.dart';
 import '../features/vault/presentation/sub_fund_detail_screen.dart';
-import '../l10n/app_localizations.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final authNotifier = _AuthListenable(ref);
@@ -123,6 +128,37 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           vaultId: state.pathParameters['vaultId']!,
         ),
       ),
+      GoRoute(
+        path: '/vault/:vaultId/spend/request',
+        builder: (context, state) => RequestSpendScreen(
+          vaultId: state.pathParameters['vaultId']!,
+          initialSubFundId: state.uri.queryParameters['subFundId'],
+        ),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/spend/:requestId',
+        builder: (context, state) => SpendDetailScreen(
+          vaultId: state.pathParameters['vaultId']!,
+          requestId: state.pathParameters['requestId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/transfers',
+        builder: (context, state) =>
+            TransferFundsScreen(vaultId: state.pathParameters['vaultId']!),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/rules',
+        builder: (context, state) =>
+            FamilyRulesScreen(vaultId: state.pathParameters['vaultId']!),
+      ),
+      GoRoute(
+        path: '/vault/:vaultId/transactions/:transactionId',
+        builder: (context, state) => TransactionDetailScreen(
+          vaultId: state.pathParameters['vaultId']!,
+          transactionId: state.pathParameters['transactionId']!,
+        ),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return MainShellScreen(navigationShell: navigationShell);
@@ -140,11 +176,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/approvals',
-                builder: (context, state) => UpcomingPhaseTab(
-                  title: AppLocalizations.of(context)!.navApprovals,
-                  message: AppLocalizations.of(context)!.phase3SpendNotice,
-                  icon: Icons.fact_check_outlined,
-                ),
+                builder: (context, state) => const ApprovalsTabScreen(),
               ),
             ],
           ),
@@ -152,11 +184,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/history',
-                builder: (context, state) => UpcomingPhaseTab(
-                  title: AppLocalizations.of(context)!.navHistory,
-                  message: AppLocalizations.of(context)!.phase5HistoryNotice,
-                  icon: Icons.history,
-                ),
+                builder: (context, state) => const HistoryTabScreen(),
               ),
             ],
           ),
