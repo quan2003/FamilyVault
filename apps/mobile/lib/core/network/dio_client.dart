@@ -86,8 +86,9 @@ Dio createDioClient({
   final dio = Dio(
     BaseOptions(
       baseUrl: baseUrlOverride ?? AppConfig.apiBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 15),
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 60),
       headers: const {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -98,8 +99,9 @@ Dio createDioClient({
   final refreshDio = Dio(
     BaseOptions(
       baseUrl: baseUrlOverride ?? AppConfig.apiBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 15),
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 60),
     ),
   );
 
