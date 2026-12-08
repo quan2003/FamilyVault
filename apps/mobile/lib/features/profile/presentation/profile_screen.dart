@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/providers/app_preferences_provider.dart';
 import '../../../core/theme/fv_colors.dart';
 import '../../../core/theme/fv_spacing.dart';
 import '../../../core/theme/fv_typography.dart';
 import '../../../core/widgets/fv_buttons.dart';
 import '../../../core/widgets/fv_text_field.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../../vault/presentation/vault_provider.dart';
 
@@ -58,6 +60,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
+    final l10n = AppLocalizations.of(context)!;
+    final locale = ref.watch(localeProvider);
+    final bioState = ref.watch(biometricLockProvider);
 
     return Scaffold(
       backgroundColor: FvColors.bgCanvas,
@@ -136,6 +141,83 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     onChanged: (val) => ref
                         .read(authProvider.notifier)
                         .updateProfile(elderLargeFont: val),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    value: bioState.isEnabled,
+                    activeThumbColor: FvColors.primary,
+                    tileColor: FvColors.surfaceCard,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(FvSpacing.radiusCard),
+                      side: const BorderSide(color: FvColors.borderDefault),
+                    ),
+                    title: Text(
+                      l10n.biometricSwitchTitle,
+                      style: FvTypography.cardTitle,
+                    ),
+                    subtitle: Text(l10n.biometricSwitchSubtitle),
+                    onChanged: (val) async {
+                      final ok = await ref
+                          .read(biometricLockProvider.notifier)
+                          .toggleBiometric(
+                            val,
+                            localizedReason: l10n.biometricTitle,
+                          );
+                      if (!ok && mounted) {
+                        final msg = ref
+                            .read(biometricLockProvider)
+                            .errorMessage;
+                        if (msg != null) {
+                          ScaffoldMessenger.of(this.context)
+                              .showSnackBar(SnackBar(content: Text(msg)));
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: FvColors.surfaceCard,
+                      borderRadius: BorderRadius.circular(FvSpacing.radiusCard),
+                      border: Border.all(color: FvColors.borderDefault),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l10n.languageLabel, style: FvTypography.cardTitle),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            ChoiceChip(
+                              label: Text(l10n.languageVi),
+                              selected: locale.languageCode == 'vi',
+                              selectedColor: FvColors.primarySoft,
+                              onSelected: (sel) {
+                                if (sel) {
+                                  ref
+                                      .read(localeProvider.notifier)
+                                      .setLocale(const Locale('vi'));
+                                }
+                              },
+                            ),
+                            ChoiceChip(
+                              label: Text(l10n.languageEn),
+                              selected: locale.languageCode == 'en',
+                              selectedColor: FvColors.primarySoft,
+                              onSelected: (sel) {
+                                if (sel) {
+                                  ref
+                                      .read(localeProvider.notifier)
+                                      .setLocale(const Locale('en'));
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 16),
                   FvPrimaryButton(

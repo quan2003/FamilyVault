@@ -233,4 +233,58 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get profileLogout => 'Đăng xuất';
+
+  @override
+  String get biometricTitle => 'Mở khóa bằng sinh trắc học';
+
+  @override
+  String get biometricSubtitle =>
+      'Xác thực vân tay hoặc khuôn mặt để tiếp tục phiên FamilyVault (không thay thế mật khẩu cho giao dịch).';
+
+  @override
+  String get biometricUnlockBtn => 'Xác thực sinh trắc học';
+
+  @override
+  String get biometricFallbackLogout => 'Đăng xuất & nhập mật khẩu';
+
+  @override
+  String get biometricSwitchTitle => 'Mở khóa nhanh bằng sinh trắc học';
+
+  @override
+  String get biometricSwitchSubtitle =>
+      'Bảo vệ mở app cục bộ trên thiết bị (không thay thế JWT/Re-auth)';
+
+  @override
+  String get languageLabel => 'Ngôn ngữ hiển thị';
+
+  @override
+  String get languageVi => 'Tiếng Việt';
+
+  @override
+  String get languageEn => 'English';
+
+  @override
+  String get exportReportTitle => 'Xuất báo cáo tài chính (SCR-34)';
+
+  @override
+  String get exportPdfBtn => 'Xuất báo cáo PDF';
+
+  @override
+  String get exportXlsxBtn => 'Xuất bảng tính Excel (.xlsx)';
+
+  @override
+  String get exportingMsg => 'Đang tạo & tải file báo cáo...';
+
+  @override
+  String get offlineBannerMsg =>
+      'Đang mất kết nối máy chủ. Các thao tác tài chính tạm khóa đến khi có mạng trở lại.';
+
+  @override
+  String get reportsTitle => 'Báo cáo tài chính gia đình';
+
+  @override
+  String get auditLogsTitle => 'Nhật ký kiểm toán (Audit Log)';
+
+  @override
+  String get leaveVaultTitle => 'Rời quỹ & Bàn giao vai trò';
 }

@@ -1,13 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/fv_colors.dart';
 import '../../../core/theme/fv_spacing.dart';
 import '../../../core/theme/fv_typography.dart';
+import '../../../core/widgets/fv_buttons.dart';
 import '../../../core/widgets/fv_money_text.dart';
 import '../../../core/widgets/fv_state_view.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../transactions/data/transactions_repository.dart';
 import '../../vault/domain/vault_models.dart';
 
@@ -24,9 +30,41 @@ class FinancialReportScreen extends ConsumerStatefulWidget {
 
 class _FinancialReportScreenState extends ConsumerState<FinancialReportScreen> {
   bool _loading = true;
+  String? _exportingFormat;
   String? _error;
   int _months = 3;
   Map<String, dynamic>? _report;
+
+  Future<void> _exportAndShare(String format) async {
+    setState(() => _exportingFormat = format);
+    try {
+      final bytes = await ref
+          .read(transactionsRepositoryProvider)
+          .downloadReportExportBytes(
+            widget.vaultId,
+            format: format,
+            months: _months,
+          );
+      final dir = await getTemporaryDirectory();
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final file = File('${dir.path}/familyvault-report-$ts.$format');
+      await file.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          text: 'Báo cáo tài chính FamilyVault (.$format)',
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _exportingFormat = null);
+    }
+  }
 
   @override
   void initState() {
@@ -68,6 +106,7 @@ class _FinancialReportScreenState extends ConsumerState<FinancialReportScreen> {
         (_report?['subFundBreakdown'] as List<dynamic>?) ?? const [];
     final monthlyTrend =
         (_report?['monthlyTrend'] as List<dynamic>?) ?? const [];
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       backgroundColor: FvColors.bgCanvas,
@@ -76,10 +115,7 @@ class _FinancialReportScreenState extends ConsumerState<FinancialReportScreen> {
           icon: const Icon(Icons.chevron_left),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Báo cáo tài chính gia đình',
-          style: FvTypography.h2SectionTitle,
-        ),
+        title: Text(l10n.reportsTitle, style: FvTypography.h2SectionTitle),
       ),
       body: SafeArea(
         child: _loading
@@ -94,22 +130,21 @@ class _FinancialReportScreenState extends ConsumerState<FinancialReportScreen> {
                 child: ListView(
                   padding: FvSpacing.screenPadding,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         for (final m in [1, 3, 6])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text('$m tháng'),
-                              selected: _months == m,
-                              selectedColor: FvColors.primarySoft,
-                              onSelected: (sel) {
-                                if (sel && _months != m) {
-                                  setState(() => _months = m);
-                                  _load();
-                                }
-                              },
-                            ),
+                          ChoiceChip(
+                            label: Text('$m tháng'),
+                            selected: _months == m,
+                            selectedColor: FvColors.primarySoft,
+                            onSelected: (sel) {
+                              if (sel && _months != m) {
+                                setState(() => _months = m);
+                                _load();
+                              }
+                            },
                           ),
                       ],
                     ),
@@ -309,6 +344,36 @@ class _FinancialReportScreenState extends ConsumerState<FinancialReportScreen> {
                         ),
                       );
                     }),
+                    const SizedBox(height: 18),
+                    Text(
+                      l10n.exportReportTitle,
+                      style: FvTypography.h2SectionTitle,
+                    ),
+                    const SizedBox(height: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FvPrimaryButton(
+                          label: _exportingFormat == 'pdf'
+                              ? l10n.exportingMsg
+                              : l10n.exportPdfBtn,
+                          isLoading: _exportingFormat == 'pdf',
+                          onPressed: _exportingFormat != null
+                              ? null
+                              : () => _exportAndShare('pdf'),
+                        ),
+                        const SizedBox(height: 10),
+                        FvSecondaryButton(
+                          label: _exportingFormat == 'xlsx'
+                              ? l10n.exportingMsg
+                              : l10n.exportXlsxBtn,
+                          icon: Icons.table_chart_outlined,
+                          onPressed: _exportingFormat != null
+                              ? null
+                              : () => _exportAndShare('xlsx'),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 20),
                   ],
                 ),

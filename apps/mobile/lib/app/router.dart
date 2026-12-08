@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/providers/app_preferences_provider.dart';
 import '../features/auth/presentation/account_recovery_screen.dart';
 import '../features/auth/presentation/auth_provider.dart';
+import '../features/auth/presentation/biometric_lock_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/security_settings_screen.dart';
@@ -56,13 +58,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return '/login';
       }
 
-      if (authState.status == AuthStatus.authenticated && isPublicRoute) {
-        return '/home';
+      if (authState.status == AuthStatus.authenticated) {
+        final bioLocked = ref.read(biometricLockProvider).isLocked;
+        if (bioLocked && loc != '/biometric-lock') {
+          return '/biometric-lock';
+        }
+        if (!bioLocked && (isPublicRoute || loc == '/biometric-lock')) {
+          return '/home';
+        }
       }
 
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/biometric-lock',
+        builder: (context, state) => const BiometricLockScreen(),
+      ),
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
@@ -223,6 +235,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 class _AuthListenable extends ChangeNotifier {
   _AuthListenable(Ref ref) {
     ref.listen<AuthState>(authProvider, (_, _) {
+      notifyListeners();
+    });
+    ref.listen<BiometricLockState>(biometricLockProvider, (_, _) {
       notifyListeners();
     });
   }

@@ -70,5 +70,22 @@
   "phase5HistoryNotice": "Full history filters & analytics will be completed in Phase 5.",
   "profileSignedInAs": "Signed in as",
   "profileStellarAddress": "Custodial Wallet Address (Stellar Testnet)",
-  "profileLogout": "Sign out"
+  "profileLogout": "Sign out",
+  "biometricTitle": "Biometric Unlock",
+  "biometricSubtitle": "Verify fingerprint or Face ID to resume your session (never replaces password re-auth for transactions).",
+  "biometricUnlockBtn": "Unlock with Biometrics",
+  "biometricFallbackLogout": "Sign out & use password",
+  "biometricSwitchTitle": "Quick Biometric App Lock",
+  "biometricSwitchSubtitle": "Local device unlock only (never bypasses JWT/RBAC)",
+  "languageLabel": "Display Language",
+  "languageVi": "Tiếng Việt",
+  "languageEn": "English",
+  "exportReportTitle": "Export Financial Report (SCR-34)",
+  "exportPdfBtn": "Export PDF Report",
+  "exportXlsxBtn": "Export Excel Workbook (.xlsx)",
+  "exportingMsg": "Generating & downloading report...",
+  "offlineBannerMsg": "Connection unavailable. Financial actions are paused until reconnected.",
+  "reportsTitle": "Family Financial Report",
+  "auditLogsTitle": "Audit Log",
+  "leaveVaultTitle": "Leave Vault & Handover"
 }

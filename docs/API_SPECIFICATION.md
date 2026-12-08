@@ -107,7 +107,7 @@
 ### 2.9. Endpoints Mở rộng Full Product (Phase 5–7)
 | ID | Method & Path | Mô tả | Phase |
 | :--- | :--- | :--- | :---: |
-| **API-RPT-02** | `GET /vaults/:vaultId/reports/export?format=pdf\|xlsx` | Xuất báo cáo tài chính PDF/Excel. | Phase 5 |
+| **API-RPT-02** | `GET /vaults/:vaultId/reports/export?format=pdf\|xlsx&months=3` | Xuất báo cáo tài chính PDF (`application/pdf`) hoặc Excel `.xlsx` (`TongQuan`, `ThanhVienVaQuy`, `LichSuVaTxHash` kèm `txHash` Stellar Testnet), bảo vệ bởi `JwtAuthGuard` + `VaultMemberGuard`. | Phase 5 (**Đã implement**) |
 | **API-MKT-01..03** | `GET /marketplace/products`, `POST /vaults/:vaultId/cart`, `POST /vaults/:vaultId/purchase-requests`, `GET /vaults/:vaultId/orders` | Danh mục sản phẩm y tế, giỏ hàng, gửi yêu cầu mua (qua phê duyệt 2/3) và đơn hàng mô phỏng. | Phase 6 |
 | **API-ADM-01..02** | `GET /admin/overview`, `GET/POST/PATCH /admin/products`, `GET /admin/audit-logs`, `GET /admin/reconciliation` | API cho Next.js Web Admin (cấm thao túng số dư/mật khẩu/phê duyệt). | Phase 7 |
 

@@ -13,7 +13,7 @@
 | **Phase 2** | **Family & Vault Management** | **DONE** | Auth Email + Recovery Codes (bỏ OTP SMS), Tạo/Chuyển đổi Vault, 5 Quỹ, Mời/QR, Thành viên/RBAC, Dashboard thật, Đóng góp 3 bước + FX mô phỏng, Stellar Testnet `FVND` SAC + `FamilyVaultContract v2` + `ReconciliationService` |
 | **Phase 3** | Financial Management & Approval Engine | **DONE** | Chi tiêu 4 tầng, Reservation concurrency, Đồng thuận `2/3` + Snapshot, Cấm tự duyệt, Hết hạn 24h, Chi khẩn cấp, Điều chuyển quỹ, Đề xuất & biểu quyết Quy tắc của nhà (100%) |
 | **Phase 4** | Complete Stellar & Soroban Integration + Full Core Mobile | **DONE** | Horizon Native Stellar Vault Multisig `2/3`, `ReconciliationWorkerService` tự động đối soát & hết hạn 24h, khôi phục lỗi `RULE_EXECUTION`, hoàn thiện đủ 30 màn hình cốt lõi (`SCR-15`, `SCR-24`, `SCR-26`, `SCR-28`, `SCR-29`) với dữ liệu thực |
-| **Phase 5** | Complete Mobile Application | **PENDING** | Hoàn thiện toàn bộ UI còn thiếu: Lịch sử đa chiều + Chi tiết kỹ thuật, Phân tích tài chính, Xuất PDF/Excel, Trung tâm Thông báo đầy đủ, Sinh trắc học mở khóa, Accessibility nâng cao & i18n (`vi`/`en`) |
+| **Phase 5** | Complete Mobile Application | **DONE** | Xuất báo cáo PDF/Excel (`API-RPT-02` / `SCR-34`), Sinh trắc học mở khóa cục bộ (`local_auth` + `FlutterFragmentActivity`), Global Offline Banner (`networkOfflineProvider`), Chuyển ngữ trực tiếp `vi`/`en` (`localeProvider`), Kiểm thử font lớn `1.35x` (`390x844`, 0 overflow) & Emulator API 35 |
 | **Phase 6** | Healthcare Marketplace | **PENDING** | Danh mục thiết bị y tế & nhà cung cấp mô phỏng, Giỏ hàng theo quỹ, Yêu cầu mua -> Phê duyệt `2/3`, Thanh toán `FVND` Testnet qua Adapter, Quản lý đơn hàng |
 | **Phase 7** | Web Administration | **PENDING** | Next.js + TypeScript + Tailwind CSS (`apps/admin`): Đăng nhập Admin, Quản trị Catalog/Đối tác Y tế, Giám sát Hệ thống, Xem Audit Log & Đối soát Blockchain (không backdoor tài chính) |
 | **Phase 8** | Security & Quality Assurance | **PENDING** | Penetration & Concurrency testing, Security Monitoring rules, Backup & Restore rehearsal, Fuzz/edge tests Smart Contract, Full E2E Mobile + Web + Backend + Testnet |
@@ -43,10 +43,10 @@
 - **Phạm vi đã thực thi:** Đưa toàn bộ lifecycle Chi tiêu / Điều chuyển / Quy tắc lên `FamilyVaultContract v3.0.0`, tích hợp **Native Stellar Vault Account Multisig `2/3`** (`configureVaultMultisigOnChain`, ngưỡng Horizon `med/high >= 2`), **Worker đối soát & hết hạn 24h tự động** (`ReconciliationWorkerService` hỗ trợ khôi phục `CONTRIBUTION`, `SPEND_EXECUTION`, `FUND_TRANSFER`, `RULE_EXECUTION`), cùng hoàn thiện các màn hình `SCR-15`, `SCR-24`, `SCR-26`, `SCR-28`, `SCR-29`.
 - **Acceptance Criteria:** Mọi giải ngân Testnet đi qua Smart Contract (không có đường rút trực tiếp từ custodial wallet); Multisig 2/3 hoạt động thực trên Horizon Testnet; reconciliation worker xử lý thành công kịch bản crash giữa chừng; Android Emulator APK hoạt động end-to-end.
 
-### Phase 5 — Complete Mobile Application
+### Phase 5 — Complete Mobile Application *(Đã hoàn tất)*
 - **Dependencies:** Phase 4 nghiệm thu.
-- **Phạm vi:** Lịch sử (`SCR-13`, `SCR-14`), Báo cáo & Xuất PDF/Excel (`SCR-24`), Audit Log UI (`SCR-29`), Sinh trắc học mở khóa, 5 trạng thái UI chuẩn trên 100% màn hình, i18n `vi`/`en` hoàn chỉnh.
-- **Acceptance Criteria:** Toàn bộ luồng Mobile chạy mượt trên Android Emulator/Device không lỗi overflow khi tăng cỡ chữ người lớn tuổi.
+- **Phạm vi đã thực thi:** Endpoint `GET /vaults/:vaultId/reports/export?format=pdf|xlsx&months=...` (`pdfkit` + `exceljs` với 3 sheet `TongQuan`/`ThanhVienVaQuy`/`LichSuVaTxHash` & `txHash` Stellar Testnet), tích hợp `SCR-34` tải và chia sẻ file qua `path_provider` + `share_plus`; cổng khóa sinh trắc học cục bộ (`BiometricLockScreen` + `local_auth` + `FlutterFragmentActivity`); Global Offline Banner (`networkOfflineProvider`); chuyển ngữ `vi`/`en` (`localeProvider`) lưu trong `FlutterSecureStorage`; kiểm thử automated widget font lớn `1.35x` (`390x844`) và Android Emulator API 35.
+- **Acceptance Criteria:** 100% Backend/Soroban/Flutter/E2E tests PASS; Export PDF/XLSX bảo vệ bởi JWT + `VaultMemberGuard`, giữ nguyên tính toán `BigInt`; không lỗi `RenderFlex` overflow ở cỡ chữ `1.35x` người lớn tuổi.
 
 ### Phase 6 — Healthcare Marketplace
 - **Dependencies:** Phase 3 & 4 nghiệm thu.

@@ -1,11 +1,26 @@
-import { Controller, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  Res,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { LedgerStatus, LedgerTxType, Prisma } from '@prisma/client';
+import { Response } from 'express';
 import { VaultMemberGuard } from '../../common/guards/vault-member.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BlockchainModule } from '../blockchain/blockchain.module';
 import { BlockchainService } from '../blockchain/blockchain.service';
 import { PrismaService } from '../prisma/prisma.module';
+import { buildFinancialReportPdf, buildFinancialReportXlsx } from './report-export.helper';
 
 @Injectable()
 export class TransactionsService {
@@ -317,6 +332,72 @@ export class TransactionsService {
       })),
     };
   }
+
+  async exportFinancialReport(
+    vaultId: string,
+    format: string,
+    monthsCount = 3,
+  ): Promise<{ buffer: Buffer; mimeType: string; fileName: string }> {
+    const normalized = (format || 'pdf').toLowerCase();
+    if (normalized !== 'pdf' && normalized !== 'xlsx') {
+      throw new BadRequestException({
+        code: 'INVALID_EXPORT_FORMAT',
+        message: 'Định dạng xuất báo cáo phải là pdf hoặc xlsx.',
+      });
+    }
+
+    const [vault, summary, txRes] = await Promise.all([
+      this.prisma.familyVault.findUnique({ where: { id: vaultId } }),
+      this.getFinancialReportSummary(vaultId, monthsCount),
+      this.listTransactions(vaultId, { page: 1, limit: 50 }),
+    ]);
+
+    if (!vault) {
+      throw new NotFoundException({ code: 'VAULT_NOT_FOUND', message: 'Không tìm thấy quỹ.' });
+    }
+
+    const payload = {
+      vaultName: vault.name,
+      vaultId: vault.id,
+      stellarVaultPublicKey: vault.stellarVaultPublicKey,
+      sorobanContractId: vault.sorobanContractId,
+      backingType: vault.backingType,
+      generatedAt: new Date(),
+      months: summary.months,
+      overview: summary.overview,
+      memberContributions: summary.memberContributions,
+      subFundBreakdown: summary.subFundBreakdown,
+      monthlyTrend: summary.monthlyTrend,
+      transactions: txRes.items.map((t) => ({
+        occurredAt: t.occurredAt,
+        title: t.title,
+        txType: t.txType,
+        direction: t.direction,
+        amountVnd: t.amountVnd,
+        status: t.status,
+        actorName: t.actor?.fullName ?? 'Hệ thống',
+        subFundName: t.subFund?.name ?? null,
+        txHash: t.blockchain?.txHash ?? null,
+        ledgerSequence: t.blockchain?.ledgerSequence ?? null,
+        explorerUrl: t.blockchain?.explorerUrl ?? null,
+      })),
+    };
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    if (normalized === 'pdf') {
+      return {
+        buffer: await buildFinancialReportPdf(payload),
+        mimeType: 'application/pdf',
+        fileName: `familyvault-report-${dateStamp}.pdf`,
+      };
+    }
+
+    return {
+      buffer: await buildFinancialReportXlsx(payload),
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      fileName: `familyvault-report-${dateStamp}.xlsx`,
+    };
+  }
 }
 
 @ApiTags('Transactions & Audit')
@@ -381,6 +462,24 @@ export class TransactionsController {
     @Query('months') months?: number,
   ) {
     return this.txService.getFinancialReportSummary(vaultId, months);
+  }
+
+  @Get('reports/export')
+  @ApiQuery({ name: 'format', required: true, enum: ['pdf', 'xlsx'] })
+  @ApiQuery({ name: 'months', required: false })
+  @ApiOperation({ summary: 'Export real PDF or Excel (.xlsx) financial report with Stellar tx hashes (SCR-34 / API-RPT-02)' })
+  async exportReport(
+    @Param('vaultId', ParseUUIDPipe) vaultId: string,
+    @Query('format') format: string = 'pdf',
+    @Query('months') months: number | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const out = await this.txService.exportFinancialReport(vaultId, format, months);
+    res.set({
+      'Content-Type': out.mimeType,
+      'Content-Disposition': `attachment; filename="${out.fileName}"`,
+    });
+    return new StreamableFile(out.buffer);
   }
 }
 

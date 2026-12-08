@@ -234,4 +234,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileLogout => 'Sign out';
+
+  @override
+  String get biometricTitle => 'Biometric Unlock';
+
+  @override
+  String get biometricSubtitle =>
+      'Verify fingerprint or Face ID to resume your session (never replaces password re-auth for transactions).';
+
+  @override
+  String get biometricUnlockBtn => 'Unlock with Biometrics';
+
+  @override
+  String get biometricFallbackLogout => 'Sign out & use password';
+
+  @override
+  String get biometricSwitchTitle => 'Quick Biometric App Lock';
+
+  @override
+  String get biometricSwitchSubtitle =>
+      'Local device unlock only (never bypasses JWT/RBAC)';
+
+  @override
+  String get languageLabel => 'Display Language';
+
+  @override
+  String get languageVi => 'Tiếng Việt';
+
+  @override
+  String get languageEn => 'English';
+
+  @override
+  String get exportReportTitle => 'Export Financial Report (SCR-34)';
+
+  @override
+  String get exportPdfBtn => 'Export PDF Report';
+
+  @override
+  String get exportXlsxBtn => 'Export Excel Workbook (.xlsx)';
+
+  @override
+  String get exportingMsg => 'Generating & downloading report...';
+
+  @override
+  String get offlineBannerMsg =>
+      'Connection unavailable. Financial actions are paused until reconnected.';
+
+  @override
+  String get reportsTitle => 'Family Financial Report';
+
+  @override
+  String get auditLogsTitle => 'Audit Log';
+
+  @override
+  String get leaveVaultTitle => 'Leave Vault & Handover';
 }

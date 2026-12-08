@@ -2,7 +2,7 @@
 
 **FamilyVault** là nền tảng di động quản lý quỹ tài chính gia đình xuyên biên giới (kết nối người lao động Việt Nam ở nước ngoài với cha mẹ và người thân tại Việt Nam), tích hợp **Stellar Testnet** và hợp đồng thông minh **Soroban** nhằm bảo đảm tính minh bạch, phân bổ ngân sách theo mục tiêu và cơ chế đồng phê duyệt chi tiêu.
 
-> **Trạng thái hiện tại:** Hoàn thành **Phase 4 — Complete Stellar & Soroban Integration & 30 Mobile Screens** (Native Stellar Account Multisig `2/3` trên Horizon Testnet, `ReconciliationWorkerService` tự động đối soát `CONTRIBUTION`/`SPEND_EXECUTION`/`FUND_TRANSFER`/`RULE_EXECUTION` & giải phóng khóa quá hạn 24h, hoàn thiện `SCR-15` modal đổi quyền 100%, `SCR-24` Báo cáo tài chính, `SCR-26` Multisig + Worker, `SCR-28` Rời quỹ & Bàn giao, `SCR-29` Nhật ký kiểm toán).
+> **Trạng thái hiện tại:** Hoàn thành **Phase 5 — Complete Mobile Application & Report Export** (Xuất báo cáo tài chính `PDF` & `.xlsx` với `txHash` Stellar Testnet tại `SCR-34` / `API-RPT-02`, Khóa sinh trắc học cục bộ `local_auth` + `FlutterFragmentActivity`, Global Offline Banner, Chuyển ngữ `vi`/`en`, Audit `1.35x` Elder Large Font 0 overflow, cùng toàn bộ tính năng Stellar Multisig `2/3`, Worker đối soát & 30+ màn hình từ Phase 1–4). Dừng lại sau Phase 5 chờ Stakeholder review trước khi triển khai Phase 6 Marketplace.
 
 ---
 
@@ -24,6 +24,7 @@ FamilyVault/
 │   ├── stellar-testnet-smoke.mjs # Smoke test độc lập trên Stellar Testnet
 │   └── run-all-checks.ps1
 ├── tests/
+│   ├── phase5-e2e.mjs          # Bộ kiểm thử E2E Phase 5 (Export PDF/XLSX, Elder Font persistence, RBAC 400/403/401)
 │   ├── phase4-e2e.mjs          # Bộ kiểm thử E2E Phase 4 (Multisig 2/3, Crash Recovery, Expiry, Reports, Audit, Leave)
 │   ├── phase3-e2e.mjs          # Bộ kiểm thử E2E Phase 3 (13 kịch bản HTTP + PostgreSQL + Soroban v3 + FVND SAC)
 │   ├── phase2-e2e.mjs          # Bộ kiểm thử E2E Phase 2 (13 kịch bản hồi quy vault v2)
@@ -81,8 +82,9 @@ npm run lint
 npm test
 npm run build
 
-# Chạy E2E Phase 4 & hồi quy Phase 2–3 (HTTP + PostgreSQL + Stellar Testnet thực):
+# Chạy E2E Phase 5 & hồi quy Phase 2–4 (HTTP + PostgreSQL + Stellar Testnet thực):
 cd ..\..
+node tests\phase5-e2e.mjs
 node tests\phase4-e2e.mjs
 node tests\phase3-e2e.mjs
 node tests\phase2-e2e.mjs

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -73,6 +75,23 @@ class TransactionsRepository {
         queryParameters: {'months': months},
       );
       return res.data!['data'] as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  Future<Uint8List> downloadReportExportBytes(
+    String vaultId, {
+    required String format,
+    int months = 3,
+  }) async {
+    try {
+      final res = await _dio.get<List<int>>(
+        '/vaults/$vaultId/reports/export',
+        queryParameters: {'format': format, 'months': months},
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return Uint8List.fromList(res.data ?? const []);
     } on DioException catch (e) {
       throw ApiException.fromDioError(e);
     }

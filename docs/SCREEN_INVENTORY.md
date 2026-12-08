@@ -45,7 +45,7 @@
 | **SCR-22** | Trung tâm Thông báo | **Bổ sung** (từ chuông `SCR-05`) | Mọi thành viên quỹ | Loading, Empty, Unread/Read List, Error (**Đã implement Phase 2**) | Phase 2 | `FR-HIST-04` |
 | **SCR-23** | Điều chuyển giữa các quỹ | **Bổ sung** (bắt buộc theo SRS) | `CAN_REQUEST_SPEND` / Thành viên quỹ | Form, Same-fund Validation, Balance Warning, Submitting (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-06` |
 | **SCR-24** | Báo cáo tài chính gia đình | **Bổ sung** (bắt buộc theo SRS) | Mọi thành viên quỹ | Loading, Empty, Period Filter (`1T`/`3T`/`6T`), Member Share & Sub-fund Breakdowns, Error (**Đã implement Phase 4**) | Phase 4 | `FR-HIST-03` |
-| **SCR-25** | Hồ sơ cá nhân & Chuyển quỹ / Cài đặt | **Bổ sung** (từ avatar `M` ở `SCR-05`) | Đã đăng nhập | Default, Switch Vault Sheet, Elder Font Toggle, Logout Confirm (**Đã implement Phase 2**) | Phase 2 | `FR-AUTH-04`, `FR-VAULT-03` |
+| **SCR-25** | Hồ sơ cá nhân & Chuyển quỹ / Cài đặt | **Bổ sung** (từ avatar `M` ở `SCR-05`) | Đã đăng nhập | Default, Elder Font Toggle (`1.2x`), Biometric App Lock Switch, Language Switcher (`vi`/`en`), Logout Confirm (**Đã implement Phase 2 & 5**) | Phase 2 / 5 | `FR-AUTH-04`, `FR-AUTH-05`, `NFR-UX-03` |
 | **SCR-26** | Xác thực Blockchain & Đối soát | **Bổ sung** (bắt buộc theo mục 6 & 7) | Mọi thành viên quỹ | Loading, 3-Way Match, Stellar Multisig `2/3` Signers & Thresholds, Auto-Worker Status, Trigger Reconcile (**Đã implement Phase 2–4**) | Phase 2–4 | `FR-CHAIN-02..04` |
 | **SCR-27** | Kết quả Chi tiêu ngay / Chi khẩn cấp | **Bổ sung** (bắt buộc khi không cần chờ duyệt) | Người đề xuất | Success Instant / Emergency Alert Sent, Accordion kỹ thuật (**Đã implement Phase 3**) | Phase 3 | `FR-SPEND-02`, `FR-SPEND-05` |
 | **SCR-28** | Rời quỹ & Bàn giao Người đóng góp chính | **Bổ sung** (từ cảnh báo `SCR-15`) | Thành viên muốn rời quỹ | Readiness Pre-check, Select Successor, Re-auth & Handover/Leave Proposal (**Đã implement Phase 4**) | Phase 4 | `FR-VAULT-06` |
@@ -54,6 +54,6 @@
 | **SCR-31** | Danh mục Chăm sóc Sức khỏe (Marketplace) | **Mở rộng Full Product** | Thành viên quỹ | Loading, Search/Filter, Empty, Product Cards | Phase 6 | `FR-MKT-01` |
 | **SCR-32** | Giỏ hàng & Gửi yêu cầu mua sắm | **Mở rộng Full Product** | `CAN_REQUEST_SPEND` | Item list, Balance check, Submit PurchaseRequest | Phase 6 | `FR-MKT-02`, `FR-MKT-03` |
 | **SCR-33** | Quản lý Đơn hàng Chăm sóc Sức khỏe | **Mở rộng Full Product** | Thành viên quỹ | Order status timeline (`PAID_TESTNET` -> `DELIVERED`) | Phase 6 | `FR-MKT-04` |
-| **SCR-34** | Xuất Báo cáo PDF / Excel | **Mở rộng Full Product** | Thành viên quỹ | Format picker, Generating, Share/Download | Phase 5 | `FR-RPT-02` |
+| **SCR-34** | Xuất Báo cáo PDF / Excel | **Mở rộng Full Product** | Thành viên quỹ | Export PDF & Excel (`.xlsx`) buttons trong `FinancialReportScreen`, Generating spinner, Native Share Sheet (**Đã implement Phase 5**) | Phase 5 | `FR-RPT-02` |
 | **SCR-35** | Web Admin Portal (Next.js) | **Mở rộng Full Product** | System Admin | Dashboard giám sát, Catalog Y tế, Audit Log & Reconciliation (Read-only tài chính) | Phase 7 | `FR-ADM-01`, `FR-ADM-02` |
 

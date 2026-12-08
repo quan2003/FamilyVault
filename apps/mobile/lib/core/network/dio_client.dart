@@ -53,15 +53,35 @@ final secureTokenStorageProvider = Provider<SecureTokenStorage>(
   (ref) => SecureTokenStorage(),
 );
 
+class NetworkOfflineNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setOffline(bool value) {
+    if (state != value) {
+      state = value;
+    }
+  }
+}
+
+final networkOfflineProvider = NotifierProvider<NetworkOfflineNotifier, bool>(
+  NetworkOfflineNotifier.new,
+);
+
 final dioClientProvider = Provider<Dio>((ref) {
   final storage = ref.watch(secureTokenStorageProvider);
-  return createDioClient(storage: storage);
+  final offlineNotifier = ref.read(networkOfflineProvider.notifier);
+  return createDioClient(
+    storage: storage,
+    onNetworkStatusChanged: offlineNotifier.setOffline,
+  );
 });
 
 Dio createDioClient({
   required SecureTokenStorage storage,
   String? baseUrlOverride,
   VoidCallback? onSessionExpired,
+  ValueChanged<bool>? onNetworkStatusChanged,
 }) {
   final dio = Dio(
     BaseOptions(
@@ -99,7 +119,18 @@ Dio createDioClient({
         }
         handler.next(options);
       },
+      onResponse: (response, handler) {
+        onNetworkStatusChanged?.call(false);
+        handler.next(response);
+      },
       onError: (error, handler) async {
+        if (error.type == DioExceptionType.connectionTimeout ||
+            error.type == DioExceptionType.receiveTimeout ||
+            error.type == DioExceptionType.connectionError) {
+          onNetworkStatusChanged?.call(true);
+        } else if (error.response != null) {
+          onNetworkStatusChanged?.call(false);
+        }
         final status = error.response?.statusCode;
         final path = error.requestOptions.path;
         final isAuthPath =

@@ -3,13 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:family_vault/core/network/dio_client.dart';
+import 'package:family_vault/core/providers/app_preferences_provider.dart';
 import 'package:family_vault/core/theme/fv_theme.dart';
 import 'package:family_vault/core/widgets/fv_money_text.dart';
 import 'package:family_vault/core/widgets/fv_sub_fund_card.dart';
+import 'package:family_vault/features/auth/domain/auth_models.dart';
 import 'package:family_vault/features/auth/presentation/account_recovery_screen.dart';
+import 'package:family_vault/features/auth/presentation/auth_provider.dart';
+import 'package:family_vault/features/auth/presentation/biometric_lock_screen.dart';
 import 'package:family_vault/features/auth/presentation/login_screen.dart';
 import 'package:family_vault/features/auth/presentation/register_screen.dart';
 import 'package:family_vault/features/governance/data/governance_repository.dart';
+import 'package:family_vault/features/profile/presentation/profile_screen.dart';
 import 'package:family_vault/features/reports/presentation/financial_report_screen.dart';
 import 'package:family_vault/features/spend/domain/spend_models.dart';
 import 'package:family_vault/features/spend/presentation/request_spend_screen.dart';
@@ -18,6 +24,7 @@ import 'package:family_vault/features/transactions/presentation/audit_logs_scree
 import 'package:family_vault/features/vault/domain/vault_models.dart';
 import 'package:family_vault/features/vault/presentation/leave_vault_screen.dart';
 import 'package:family_vault/l10n/app_localizations.dart';
+import 'package:family_vault/main.dart';
 
 class _FakeTransactionsRepo extends TransactionsRepository {
   _FakeTransactionsRepo() : super(Dio());
@@ -90,6 +97,44 @@ class _FakeGovernanceRepo extends GovernanceRepository {
       {'userId': 'u2', 'fullName': 'Mẹ Lan', 'displayRole': 'Mẹ'},
     ],
   };
+}
+
+class _FakeAuthNotifier extends AuthNotifier {
+  @override
+  AuthState build() => const AuthState(
+    status: AuthStatus.authenticated,
+    user: AuthUser(
+      id: 'u-elder',
+      fullName: 'Ông Nội Hùng',
+      email: 'hung@familyvault.vn',
+      locationRegion: LocationRegion.vn,
+      elderLargeFont: true,
+      stellarPublicKey:
+          'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+    ),
+  );
+}
+
+class _FakeBiometricNotifier extends BiometricLockNotifier {
+  @override
+  BiometricLockState build() => const BiometricLockState(
+    isEnabled: true,
+    isLocked: false,
+    isHardwareSupported: true,
+  );
+}
+
+class _FakeLocaleNotifier extends LocaleNotifier {
+  _FakeLocaleNotifier([this._initial = const Locale('vi')]);
+  final Locale _initial;
+
+  @override
+  Locale build() => _initial;
+}
+
+class _FakeOfflineNotifier extends NetworkOfflineNotifier {
+  @override
+  bool build() => true;
 }
 
 Widget _wrapScreen(Widget child) {
@@ -367,6 +412,167 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Mẹ Lan (Mẹ)'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Phase 5: BiometricLockScreen renders lock UI in vi and en', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          biometricLockProvider.overrideWith(_FakeBiometricNotifier.new),
+        ],
+        child: MaterialApp(
+          theme: FvTheme.buildLightTheme(),
+          locale: const Locale('en'),
+          supportedLocales: const [Locale('vi'), Locale('en')],
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: const BiometricLockScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Biometric Unlock'), findsOneWidget);
+    expect(find.text('Unlock with Biometrics'), findsOneWidget);
+    expect(find.text('Sign out & use password'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Phase 5: SCR-34 FinancialReportScreen & FvSubFundCard zero overflow at 1.35x elder font',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            transactionsRepositoryProvider.overrideWithValue(
+              _FakeTransactionsRepo(),
+            ),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(1.35),
+            ),
+            child: MaterialApp(
+              theme: FvTheme.buildLightTheme(),
+              locale: const Locale('vi'),
+              supportedLocales: const [Locale('vi'), Locale('en')],
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const FinancialReportScreen(vaultId: 'v1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Xuất báo cáo tài chính (SCR-34)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Xuất báo cáo tài chính (SCR-34)'), findsOneWidget);
+      expect(find.text('Xuất báo cáo PDF'), findsOneWidget);
+      expect(find.text('Xuất bảng tính Excel (.xlsx)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phase 5: SCR-25 ProfileScreen renders biometric lock & language switcher cleanly at 1.35x elder font',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(_FakeAuthNotifier.new),
+            biometricLockProvider.overrideWith(_FakeBiometricNotifier.new),
+            localeProvider.overrideWith(
+              () => _FakeLocaleNotifier(const Locale('vi')),
+            ),
+          ],
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(1.35),
+            ),
+            child: MaterialApp(
+              theme: FvTheme.buildLightTheme(),
+              locale: const Locale('vi'),
+              supportedLocales: const [Locale('vi'), Locale('en')],
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              home: const ProfileScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Mở khóa nhanh bằng sinh trắc học'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Mở khóa nhanh bằng sinh trắc học'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Ngôn ngữ hiển thị'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ngôn ngữ hiển thị'), findsOneWidget);
+      expect(find.text('Tiếng Việt'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phase 5: FamilyVaultApp shows global offline banner when networkOfflineProvider is true',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(_FakeAuthNotifier.new),
+            networkOfflineProvider.overrideWith(_FakeOfflineNotifier.new),
+            localeProvider.overrideWith(
+              () => _FakeLocaleNotifier(const Locale('vi')),
+            ),
+          ],
+          child: const FamilyVaultApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byIcon(Icons.wifi_off), findsOneWidget);
+      expect(find.textContaining('Đang mất kết nối máy chủ'), findsOneWidget);
     },
   );
 }

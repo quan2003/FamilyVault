@@ -523,6 +523,108 @@ abstract class AppLocalizations {
   /// In vi, this message translates to:
   /// **'Đăng xuất'**
   String get profileLogout;
+
+  /// No description provided for @biometricTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mở khóa bằng sinh trắc học'**
+  String get biometricTitle;
+
+  /// No description provided for @biometricSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xác thực vân tay hoặc khuôn mặt để tiếp tục phiên FamilyVault (không thay thế mật khẩu cho giao dịch).'**
+  String get biometricSubtitle;
+
+  /// No description provided for @biometricUnlockBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xác thực sinh trắc học'**
+  String get biometricUnlockBtn;
+
+  /// No description provided for @biometricFallbackLogout.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đăng xuất & nhập mật khẩu'**
+  String get biometricFallbackLogout;
+
+  /// No description provided for @biometricSwitchTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Mở khóa nhanh bằng sinh trắc học'**
+  String get biometricSwitchTitle;
+
+  /// No description provided for @biometricSwitchSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Bảo vệ mở app cục bộ trên thiết bị (không thay thế JWT/Re-auth)'**
+  String get biometricSwitchSubtitle;
+
+  /// No description provided for @languageLabel.
+  ///
+  /// In vi, this message translates to:
+  /// **'Ngôn ngữ hiển thị'**
+  String get languageLabel;
+
+  /// No description provided for @languageVi.
+  ///
+  /// In vi, this message translates to:
+  /// **'Tiếng Việt'**
+  String get languageVi;
+
+  /// No description provided for @languageEn.
+  ///
+  /// In vi, this message translates to:
+  /// **'English'**
+  String get languageEn;
+
+  /// No description provided for @exportReportTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xuất báo cáo tài chính (SCR-34)'**
+  String get exportReportTitle;
+
+  /// No description provided for @exportPdfBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xuất báo cáo PDF'**
+  String get exportPdfBtn;
+
+  /// No description provided for @exportXlsxBtn.
+  ///
+  /// In vi, this message translates to:
+  /// **'Xuất bảng tính Excel (.xlsx)'**
+  String get exportXlsxBtn;
+
+  /// No description provided for @exportingMsg.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang tạo & tải file báo cáo...'**
+  String get exportingMsg;
+
+  /// No description provided for @offlineBannerMsg.
+  ///
+  /// In vi, this message translates to:
+  /// **'Đang mất kết nối máy chủ. Các thao tác tài chính tạm khóa đến khi có mạng trở lại.'**
+  String get offlineBannerMsg;
+
+  /// No description provided for @reportsTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Báo cáo tài chính gia đình'**
+  String get reportsTitle;
+
+  /// No description provided for @auditLogsTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Nhật ký kiểm toán (Audit Log)'**
+  String get auditLogsTitle;
+
+  /// No description provided for @leaveVaultTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Rời quỹ & Bàn giao vai trò'**
+  String get leaveVaultTitle;
 }
 
 class _AppLocalizationsDelegate

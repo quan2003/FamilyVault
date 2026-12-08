@@ -70,5 +70,22 @@
   "phase5HistoryNotice": "Màn hình Lịch sử chi tiết & Bộ lọc đa chiều sẽ hoàn thiện ở Phase 5.",
   "profileSignedInAs": "Đang đăng nhập với tài khoản",
   "profileStellarAddress": "Địa chỉ ví lưu ký (Stellar Testnet)",
-  "profileLogout": "Đăng xuất"
+  "profileLogout": "Đăng xuất",
+  "biometricTitle": "Mở khóa bằng sinh trắc học",
+  "biometricSubtitle": "Xác thực vân tay hoặc khuôn mặt để tiếp tục phiên FamilyVault (không thay thế mật khẩu cho giao dịch).",
+  "biometricUnlockBtn": "Xác thực sinh trắc học",
+  "biometricFallbackLogout": "Đăng xuất & nhập mật khẩu",
+  "biometricSwitchTitle": "Mở khóa nhanh bằng sinh trắc học",
+  "biometricSwitchSubtitle": "Bảo vệ mở app cục bộ trên thiết bị (không thay thế JWT/Re-auth)",
+  "languageLabel": "Ngôn ngữ hiển thị",
+  "languageVi": "Tiếng Việt",
+  "languageEn": "English",
+  "exportReportTitle": "Xuất báo cáo tài chính (SCR-34)",
+  "exportPdfBtn": "Xuất báo cáo PDF",
+  "exportXlsxBtn": "Xuất bảng tính Excel (.xlsx)",
+  "exportingMsg": "Đang tạo & tải file báo cáo...",
+  "offlineBannerMsg": "Đang mất kết nối máy chủ. Các thao tác tài chính tạm khóa đến khi có mạng trở lại.",
+  "reportsTitle": "Báo cáo tài chính gia đình",
+  "auditLogsTitle": "Nhật ký kiểm toán (Audit Log)",
+  "leaveVaultTitle": "Rời quỹ & Bàn giao vai trò"
 }

@@ -46,6 +46,9 @@ dependencies:
   url_launcher: ^6.3.3
   mobile_scanner: ^7.5.0
   image_picker: ^1.2.4
+  local_auth: ^3.0.2
+  path_provider: ^2.1.6
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:

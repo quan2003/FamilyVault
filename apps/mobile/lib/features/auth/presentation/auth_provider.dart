@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/providers/app_preferences_provider.dart';
 import '../../../core/storage/secure_token_storage.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
@@ -63,6 +64,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
     try {
       final user = await _repo.fetchMe();
+      await ref.read(biometricLockProvider.notifier).syncLockOnSessionRestore();
       state = AuthState(status: AuthStatus.authenticated, user: user);
     } catch (_) {
       await _storage.clearTokens();
@@ -169,6 +171,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final refreshToken = await _storage.getRefreshToken();
     await _repo.logout(refreshToken: refreshToken);
     await _storage.clearTokens();
+    ref.read(biometricLockProvider.notifier).resetOnLogout();
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
