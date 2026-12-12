@@ -91,6 +91,145 @@ export class LeaveVaultDto {
   reauthToken?: string;
 }
 
+const PROPOSAL_TYPE_LABELS: Record<string, string> = {
+  UPDATE_LIMITS: 'Cập nhật hạn mức chi tiêu',
+  UPDATE_ALLOCATION: 'Cập nhật tỷ lệ phân bổ quỹ',
+  TOGGLE_SUBFUND: 'Bật / tắt quỹ thành phần',
+  UPDATE_PERMISSIONS: 'Cập nhật phân quyền thành viên',
+  TRANSFER_PRIMARY_CONTRIBUTOR: 'Bàn giao Người đóng góp chính',
+  CONFIRM_LEAVE_VAULT: 'Xác nhận thành viên rời quỹ',
+  REMOVE_MEMBER: 'Xóa thành viên mất quyền truy cập',
+};
+
+const SUB_FUND_LABELS: Record<string, string> = {
+  LIVING: 'Sinh hoạt',
+  EDUCATION: 'Giáo dục',
+  HEALTHCARE: 'Chăm sóc sức khỏe',
+  EMERGENCY: 'Khẩn cấp',
+  SAVINGS: 'Tích lũy dài hạn',
+};
+
+function formatVndInt(raw: unknown): string {
+  if (raw === null || raw === undefined || raw === '') return 'Không giới hạn';
+  try {
+    const str = BigInt(String(raw)).toString();
+    return `${str.replace(/\B(?=(\d{3})+(?!\d))/g, '.')} đ`;
+  } catch {
+    return `${String(raw)} đ`;
+  }
+}
+
+function formatBoolVi(val: unknown): string {
+  return Boolean(val) ? 'Bật' : 'Tắt';
+}
+
+function buildProposalChangeDetails(
+  proposalType: string,
+  payloadRaw: unknown,
+  userNameMap: Map<string, string>,
+): string[] {
+  const p = (payloadRaw as Record<string, unknown>) ?? {};
+  const lines: string[] = [];
+
+  if (proposalType === 'UPDATE_LIMITS') {
+    const prev = (p.previousLimits as Record<string, unknown> | undefined) ?? undefined;
+    const fields: Array<[string, string]> = [
+      ['perTxLimitVnd', 'Chi thường tối đa / lần'],
+      ['familyMonthlyLimitVnd', 'Hạn mức tháng gia đình'],
+      ['largeSpendThresholdVnd', 'Ngưỡng chi lớn (2/3 duyệt)'],
+      ['emergencyPerTxLimitVnd', 'Chi khẩn cấp tối đa / lần'],
+      ['emergencyMonthlyLimitVnd', 'Chi khẩn cấp / tháng'],
+    ];
+    for (const [key, label] of fields) {
+      if (p[key] !== undefined && String(p[key]).trim() !== '') {
+        const nextFormatted = formatVndInt(p[key]);
+        if (prev && prev[key] !== undefined) {
+          const prevFormatted = formatVndInt(prev[key]);
+          if (prevFormatted !== nextFormatted) {
+            lines.push(`${label}: ${prevFormatted} → ${nextFormatted}`);
+          } else {
+            lines.push(`${label}: Giữ nguyên ${nextFormatted}`);
+          }
+        } else {
+          lines.push(`${label}: ${nextFormatted}`);
+        }
+      }
+    }
+    const sfLimits = p.subFundMonthlyLimits as Record<string, unknown> | undefined;
+    if (sfLimits) {
+      for (const [cat, val] of Object.entries(sfLimits)) {
+        lines.push(`Hạn mức tháng quỹ ${SUB_FUND_LABELS[cat] ?? cat}: ${formatVndInt(val)}`);
+      }
+    }
+  } else if (proposalType === 'UPDATE_PERMISSIONS') {
+    const targetId = String(p.targetUserId ?? '');
+    const targetName = String(p.targetName ?? userNameMap.get(targetId) ?? 'Thành viên');
+    const prev = (p.previousPermissions as Record<string, unknown> | undefined) ?? undefined;
+    lines.push(`Thành viên áp dụng: ${targetName}`);
+    const permFields: Array<[string, string]> = [
+      ['canContribute', 'Đóng góp vào quỹ'],
+      ['canRequestSpend', 'Gửi yêu cầu chi tiêu'],
+      ['canApprove', 'Phê duyệt giao dịch'],
+      ['canEmergencySpend', 'Chi tiêu khẩn cấp'],
+      ['canManageMembers', 'Mời / quản lý thành viên'],
+    ];
+    for (const [key, label] of permFields) {
+      if (p[key] !== undefined) {
+        const nextVal = Boolean(p[key]);
+        if (prev && prev[key] !== undefined) {
+          const prevVal = Boolean(prev[key]);
+          if (prevVal !== nextVal) {
+            lines.push(`${label}: ${formatBoolVi(prevVal)} → ${formatBoolVi(nextVal)}`);
+          } else {
+            lines.push(`${label}: Giữ ${formatBoolVi(nextVal)}`);
+          }
+        } else {
+          lines.push(`${label}: ${formatBoolVi(nextVal)}`);
+        }
+      }
+    }
+  } else if (proposalType === 'UPDATE_ALLOCATION') {
+    const allocs = (p.allocations as Record<string, unknown> | undefined) ?? {};
+    const prev = (p.previousAllocations as Record<string, unknown> | undefined) ?? undefined;
+    for (const [cat, val] of Object.entries(allocs)) {
+      const label = SUB_FUND_LABELS[cat] ?? cat;
+      if (prev && prev[cat] !== undefined && Number(prev[cat]) !== Number(val)) {
+        lines.push(`Quỹ ${label}: ${prev[cat]}% → ${val}%`);
+      } else {
+        lines.push(`Quỹ ${label}: ${val}%`);
+      }
+    }
+  } else if (proposalType === 'TOGGLE_SUBFUND') {
+    const cat = String(p.category ?? '');
+    lines.push(
+      `Quỹ ${SUB_FUND_LABELS[cat] ?? cat}: ${Boolean(p.isActive) ? 'Kích hoạt sử dụng' : 'Tạm ẩn / ngừng dùng'}`,
+    );
+  } else if (proposalType === 'TRANSFER_PRIMARY_CONTRIBUTOR') {
+    const targetId = String(p.targetUserId ?? '');
+    const targetName = String(p.targetName ?? userNameMap.get(targetId) ?? 'Thành viên');
+    lines.push(`Người đóng góp chính mới: ${targetName}`);
+    lines.push('Tự động cấp đủ quyền đóng góp, yêu cầu chi, duyệt và quản lý thành viên.');
+  } else if (proposalType === 'CONFIRM_LEAVE_VAULT') {
+    const targetId = String(p.targetUserId ?? '');
+    const targetName = String(p.targetName ?? userNameMap.get(targetId) ?? 'Thành viên');
+    lines.push(`Thành viên rời quỹ: ${targetName}`);
+    if (p.reason) lines.push(`Lý do: ${String(p.reason)}`);
+  } else if (proposalType === 'REMOVE_MEMBER') {
+    const targetId = String(p.targetUserId ?? '');
+    const targetName = String(p.targetName ?? userNameMap.get(targetId) ?? 'Thành viên');
+    lines.push(`Xóa khỏi quỹ: ${targetName}`);
+    if (p.reason) lines.push(`Lý do: ${String(p.reason)}`);
+    if (p.successorUserId) {
+      const succId = String(p.successorUserId);
+      const succName = String(p.successorName ?? userNameMap.get(succId) ?? 'Thành viên kế nhiệm');
+      lines.push(`Bàn giao Người đóng góp chính cho: ${succName}`);
+    }
+    lines.push('Cơ chế duyệt: Không tính người đề xuất và thành viên mất quyền truy cập.');
+  }
+
+  return lines;
+}
+
 @Injectable()
 export class GovernanceService {
   constructor(
@@ -147,6 +286,22 @@ export class GovernanceService {
       (s): s is NonNullable<typeof s> => Boolean(s),
     );
 
+    const referencedIds = new Set<string>();
+    for (const m of members) referencedIds.add(m.userId);
+    for (const p of proposals) {
+      const payload = (p.proposedPayload as Record<string, unknown>) ?? {};
+      if (payload.targetUserId) referencedIds.add(String(payload.targetUserId));
+      if (payload.successorUserId) referencedIds.add(String(payload.successorUserId));
+    }
+    const referencedUsers =
+      referencedIds.size > 0
+        ? await this.prisma.user.findMany({
+            where: { id: { in: Array.from(referencedIds) } },
+            select: { id: true, fullName: true },
+          })
+        : [];
+    const userNameMap = new Map(referencedUsers.map((u) => [u.id, u.fullName]));
+
     return {
       vaultId,
       rules: {
@@ -183,33 +338,45 @@ export class GovernanceService {
         canEmergencySpend: m.canEmergencySpend,
         canManageMembers: m.canManageMembers,
       })),
-      proposals: proposals.map((p) => ({
-        id: p.id,
-        proposalType: p.proposalType,
-        summaryText: p.summaryText,
-        proposedPayload: p.proposedPayload,
-        proposerUserId: p.proposerUserId,
-        proposerName: p.proposer.fullName,
-        eligibleApproverIds: (p.eligibleApproverIdsSnapshot as string[]) ?? [],
-        rulesVersion: p.rulesVersion,
-        requiredVotes: p.requiredVotes,
-        approveCount: p.votes.filter((v) => v.decision === 'APPROVE').length,
-        rejectCount: p.votes.filter((v) => v.decision === 'REJECT').length,
-        status: p.status,
-        executionStatus: p.executionStatus,
-        stellarTxHash: p.stellarTxHash,
-        explorerUrl: this.blockchainService.getExplorerTxUrl(p.stellarTxHash),
-        expiresAt: p.expiresAt,
-        resolvedAt: p.resolvedAt,
-        createdAt: p.createdAt,
-        votes: p.votes.map((v) => ({
-          voterUserId: v.voterUserId,
-          voterName: v.voter.fullName,
-          decision: v.decision,
-          reason: v.reason,
-          votedAt: v.votedAt,
-        })),
-      })),
+      proposals: proposals.map((p) => {
+        const eligibleIds = (p.eligibleApproverIdsSnapshot as string[]) ?? [];
+        const approveIds = new Set(p.votes.filter((v) => v.decision === 'APPROVE').map((v) => v.voterUserId));
+        const rejectIds = new Set(p.votes.filter((v) => v.decision === 'REJECT').map((v) => v.voterUserId));
+        const pendingApproverNames = eligibleIds
+          .filter((id) => !approveIds.has(id) && !rejectIds.has(id))
+          .map((id) => userNameMap.get(id) ?? 'Thành viên');
+
+        return {
+          id: p.id,
+          proposalType: p.proposalType,
+          proposalTypeLabel: PROPOSAL_TYPE_LABELS[p.proposalType] ?? p.proposalType,
+          summaryText: p.summaryText,
+          changeDetails: buildProposalChangeDetails(p.proposalType, p.proposedPayload, userNameMap),
+          proposedPayload: p.proposedPayload,
+          proposerUserId: p.proposerUserId,
+          proposerName: p.proposer.fullName,
+          eligibleApproverIds: eligibleIds,
+          pendingApproverNames,
+          rulesVersion: p.rulesVersion,
+          requiredVotes: p.requiredVotes,
+          approveCount: p.votes.filter((v) => v.decision === 'APPROVE').length,
+          rejectCount: p.votes.filter((v) => v.decision === 'REJECT').length,
+          status: p.status,
+          executionStatus: p.executionStatus,
+          stellarTxHash: p.stellarTxHash,
+          explorerUrl: this.blockchainService.getExplorerTxUrl(p.stellarTxHash),
+          expiresAt: p.expiresAt,
+          resolvedAt: p.resolvedAt,
+          createdAt: p.createdAt,
+          votes: p.votes.map((v) => ({
+            voterUserId: v.voterUserId,
+            voterName: v.voter.fullName,
+            decision: v.decision,
+            reason: v.reason,
+            votedAt: v.votedAt,
+          })),
+        };
+      }),
       history: historyLogs,
     };
   }
@@ -246,19 +413,44 @@ export class GovernanceService {
       });
     }
 
-    const eligibleApprovers = members.filter((m) => m.userId !== userId && m.canApprove);
+    const removeTargetId =
+      dto.proposalType === ProposalType.REMOVE_MEMBER
+        ? String(dto.proposedPayload?.targetUserId ?? '')
+        : null;
+
+    if (removeTargetId && removeTargetId === userId) {
+      throw new BadRequestException({
+        code: 'CANNOT_REMOVE_SELF',
+        message: 'Không thể tự tạo yêu cầu xóa chính mình — hãy dùng tính năng Rời quỹ.',
+      });
+    }
+
+    const eligibleApprovers = members.filter(
+      (m) => m.userId !== userId && m.userId !== removeTargetId && m.canApprove,
+    );
     if (eligibleApprovers.length === 0) {
       throw new BadRequestException({
         code: 'INSUFFICIENT_APPROVERS',
-        message: 'Cần ít nhất 1 thành viên khác có quyền phê duyệt để đề xuất thay đổi quy tắc.',
+        message:
+          dto.proposalType === ProposalType.REMOVE_MEMBER
+            ? 'Cần ít nhất 1 thành viên duyệt khác (không tính người tạo và thành viên mất quyền truy cập) để xác nhận xóa thành viên.'
+            : 'Cần ít nhất 1 thành viên khác có quyền phê duyệt để đề xuất thay đổi quy tắc.',
       });
     }
+
+    const enrichedPayload = await this.enrichProposedPayload(
+      dto.proposalType,
+      dto.proposedPayload,
+      rules,
+      members,
+      subFunds,
+    );
 
     const validation = await this.validateAndBuildOnChainSpec(
       vaultId,
       userId,
       dto.proposalType,
-      dto.proposedPayload,
+      enrichedPayload,
       rules,
       members,
       subFunds,
@@ -291,7 +483,7 @@ export class GovernanceService {
           proposerUserId: userId,
           proposalType: dto.proposalType,
           summaryText: dto.summaryText.trim(),
-          proposedPayload: dto.proposedPayload as never,
+          proposedPayload: enrichedPayload as never,
           eligibleApproverIdsSnapshot: eligibleApprovers.map((m) => m.userId),
           rulesVersion: rules.version,
           requiredVotes: eligibleApprovers.length, // 100% consensus per OD-07
@@ -320,7 +512,7 @@ export class GovernanceService {
           entityType: 'RULE_CHANGE_PROPOSAL',
           entityId: proposalId,
           txHash: chainRes.txHash,
-          afterState: { proposalType: dto.proposalType, payload: dto.proposedPayload },
+          afterState: { proposalType: dto.proposalType, payload: enrichedPayload },
         },
         tx,
       );
@@ -695,6 +887,77 @@ export class GovernanceService {
     );
   }
 
+  private async enrichProposedPayload(
+    type: ProposalType,
+    rawPayload: Record<string, unknown>,
+    currentRules: {
+      perTxLimitVnd: bigint;
+      familyMonthlyLimitVnd: bigint;
+      emergencyPerTxLimitVnd: bigint;
+      emergencyMonthlyLimitVnd: bigint;
+      largeSpendThresholdVnd: bigint;
+    },
+    members: Array<{
+      userId: string;
+      canContribute: boolean;
+      canRequestSpend: boolean;
+      canApprove: boolean;
+      canEmergencySpend: boolean;
+      canManageMembers: boolean;
+    }>,
+    subFunds: Array<{ category: SubFundCategory; defaultAllocationPct: number }>,
+  ): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = { ...rawPayload };
+    if (type === 'UPDATE_LIMITS') {
+      out.previousLimits = {
+        perTxLimitVnd: currentRules.perTxLimitVnd.toString(),
+        familyMonthlyLimitVnd: currentRules.familyMonthlyLimitVnd.toString(),
+        emergencyPerTxLimitVnd: currentRules.emergencyPerTxLimitVnd.toString(),
+        emergencyMonthlyLimitVnd: currentRules.emergencyMonthlyLimitVnd.toString(),
+        largeSpendThresholdVnd: currentRules.largeSpendThresholdVnd.toString(),
+      };
+    } else if (type === 'UPDATE_PERMISSIONS') {
+      const targetUserId = String(rawPayload.targetUserId ?? '');
+      const targetMember = members.find((m) => m.userId === targetUserId);
+      const targetUser = targetUserId
+        ? await this.prisma.user.findUnique({ where: { id: targetUserId }, select: { fullName: true } })
+        : null;
+      if (targetUser) out.targetName = targetUser.fullName;
+      if (targetMember) {
+        out.previousPermissions = {
+          canContribute: targetMember.canContribute,
+          canRequestSpend: targetMember.canRequestSpend,
+          canApprove: targetMember.canApprove,
+          canEmergencySpend: targetMember.canEmergencySpend,
+          canManageMembers: targetMember.canManageMembers,
+        };
+      }
+      if (out.canContribute === true && out.canRequestSpend === undefined) {
+        out.canRequestSpend = true;
+      }
+    } else if (type === 'UPDATE_ALLOCATION') {
+      out.previousAllocations = Object.fromEntries(
+        subFunds.map((s) => [s.category, s.defaultAllocationPct]),
+      );
+    } else if (type === 'REMOVE_MEMBER' || type === 'TRANSFER_PRIMARY_CONTRIBUTOR') {
+      const targetUserId = String(rawPayload.targetUserId ?? '');
+      const successorUserId = rawPayload.successorUserId ? String(rawPayload.successorUserId) : '';
+      const ids = [targetUserId, successorUserId].filter(Boolean);
+      if (ids.length > 0) {
+        const users = await this.prisma.user.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, fullName: true },
+        });
+        const map = new Map(users.map((u) => [u.id, u.fullName]));
+        if (map.has(targetUserId)) out.targetName = map.get(targetUserId);
+        if (successorUserId && map.has(successorUserId)) {
+          out.successorName = map.get(successorUserId);
+        }
+      }
+    }
+    return out;
+  }
+
   private async validateAndBuildOnChainSpec(
     vaultId: string,
     proposerUserId: string,
@@ -899,6 +1162,72 @@ export class GovernanceService {
       updatedMembers = updatedMembers.map((m) =>
         m.userId === leaverUserId ? { ...m, active: false, canApprove: false, isPrimaryContributor: false } : m,
       );
+    } else if (type === 'REMOVE_MEMBER') {
+      hasMembersUpdate = true;
+      const targetUserId = String(payload.targetUserId ?? '');
+      const target = updatedMembers.find((m) => m.userId === targetUserId && m.active);
+      if (!target) {
+        throw new BadRequestException({
+          code: 'MEMBER_NOT_FOUND',
+          message: 'Không tìm thấy thành viên đang hoạt động để xóa.',
+        });
+      }
+      if (targetUserId === proposerUserId) {
+        throw new BadRequestException({
+          code: 'CANNOT_REMOVE_SELF',
+          message: 'Không thể tự tạo đề xuất xóa chính mình.',
+        });
+      }
+      const otherPrimary = updatedMembers.some(
+        (m) => m.active && m.userId !== targetUserId && m.isPrimaryContributor,
+      );
+      const successorUserId = payload.successorUserId ? String(payload.successorUserId) : null;
+      if (target.isPrimaryContributor && !otherPrimary) {
+        if (!successorUserId || successorUserId === targetUserId) {
+          throw new BadRequestException({
+            code: 'PRIMARY_CONTRIBUTOR_HANDOVER_REQUIRED',
+            message:
+              'Thành viên bị mất quyền là Người đóng góp chính — vui lòng chọn người kế nhiệm trong danh sách còn lại.',
+          });
+        }
+        const succ = updatedMembers.find((m) => m.userId === successorUserId && m.active);
+        if (!succ) {
+          throw new BadRequestException({
+            code: 'INVALID_SUCCESSOR',
+            message: 'Người kế nhiệm được chọn không hợp lệ.',
+          });
+        }
+      }
+      updatedMembers = updatedMembers.map((m) => {
+        if (m.userId === targetUserId) {
+          return {
+            ...m,
+            active: false,
+            canContribute: false,
+            canRequestSpend: false,
+            canApprove: false,
+            canEmergencySpend: false,
+            isPrimaryContributor: false,
+          };
+        }
+        if (successorUserId && m.userId === successorUserId) {
+          return {
+            ...m,
+            isPrimaryContributor: true,
+            canContribute: true,
+            canRequestSpend: true,
+            canApprove: true,
+          };
+        }
+        return m;
+      });
+      const remainingApprovers = updatedMembers.filter((m) => m.active && m.canApprove);
+      if (remainingApprovers.length === 0) {
+        throw new BadRequestException({
+          code: 'MIN_ONE_APPROVER_REQUIRED',
+          message: 'Quỹ gia đình phải giữ ít nhất 1 thành viên có quyền phê duyệt.',
+        });
+      }
     }
 
     return {

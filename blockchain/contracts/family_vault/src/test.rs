@@ -766,3 +766,195 @@ fn test_early_rejection_expiry_cancel_transfer_and_rules_consensus() {
     assert_eq!(next_ver, 2);
     assert_eq!(client.get_vault_state(&vault_id).rules.per_tx_limit, 750_000);
 }
+
+#[test]
+fn test_two_person_contributor_large_spend_and_emergency_rules() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|li| {
+        li.timestamp = 1_796_374_800;
+    });
+
+    let contract_id = env.register(FamilyVaultContract, ());
+    let client = FamilyVaultContractClient::new(&env, &contract_id);
+
+    let vault_id = BytesN::from_array(&env, &[60u8; 32]);
+    let issuer = Address::generate(&env);
+    let distributor = Address::generate(&env);
+    let contributor = Address::generate(&env);
+    let receiver = Address::generate(&env);
+    let merchant = Address::generate(&env);
+
+    let (sac_addr, sac_admin, token_client) = setup_fvnd_sac(&env, &issuer);
+    sac_admin.mint(&distributor, &200_000_000_000_000);
+
+    let members = vec![
+        &env,
+        MemberPermissions {
+            address: contributor.clone(),
+            can_contribute: true,
+            can_request_spend: false, // Contributor can propose any spend even if flag omitted
+            can_approve: true,
+            can_emergency_spend: true,
+            is_primary_contributor: true,
+            active: true,
+        },
+        MemberPermissions {
+            address: receiver.clone(),
+            can_contribute: false,
+            can_request_spend: true,
+            can_approve: true,
+            can_emergency_spend: false,
+            is_primary_contributor: false,
+            active: true,
+        },
+    ];
+    let mut rules = default_rules();
+    rules.large_spend_threshold = 501_000;
+
+    client.initialize_vault(
+        &vault_id,
+        &contributor,
+        &sac_addr,
+        &members,
+        &rules,
+        &vec![&env, true, false, false, true, false],
+    );
+
+    client.record_contribution(
+        &vault_id,
+        &BytesN::from_array(&env, &[61u8; 32]),
+        &contributor,
+        &distributor,
+        &10_000_000,
+        &vec![
+            &env,
+            ContributionAllocation { category: SubFundCategory::Living, amount_vnd: 5_000_000 },
+            ContributionAllocation { category: SubFundCategory::Emergency, amount_vnd: 5_000_000 },
+        ],
+    );
+
+    // 1. In a 2-person vault, contributor requests > 500k -> Consensus2Of3 requiring receiver (1/1), NOT blocked!
+    let r_big = BytesN::from_array(&env, &[62u8; 32]);
+    let tier = client.create_expense_request(
+        &vault_id,
+        &r_big,
+        &contributor,
+        &SubFundCategory::Living,
+        &merchant,
+        &600_000,
+        &BytesN::from_array(&env, &[7u8; 32]),
+        &false,
+    );
+    assert_eq!(tier, ApprovalTier::Consensus2Of3);
+    assert_eq!(client.approve_request(&vault_id, &r_big, &receiver), ProposalStatus::Approved);
+    client.execute_expense(&vault_id, &r_big);
+
+    // 2. Unauthorized member cannot spend from Emergency fund even with is_emergency=false
+    assert_eq!(
+        client.try_create_expense_request(
+            &vault_id,
+            &BytesN::from_array(&env, &[63u8; 32]),
+            &receiver,
+            &SubFundCategory::Emergency,
+            &merchant,
+            &100_000,
+            &BytesN::from_array(&env, &[8u8; 32]),
+            &false,
+        ),
+        Err(Ok(ContractError::EmergencySpendForbidden))
+    );
+
+    // 3. Authorized emergency spend executes immediately without approval even above old emergency limit
+    let r_emg = BytesN::from_array(&env, &[64u8; 32]);
+    let tier_emg = client.create_expense_request(
+        &vault_id,
+        &r_emg,
+        &contributor,
+        &SubFundCategory::Emergency,
+        &merchant,
+        &3_500_000,
+        &BytesN::from_array(&env, &[9u8; 32]),
+        &true,
+    );
+    assert_eq!(tier_emg, ApprovalTier::EmergencyAuto);
+    assert_eq!(token_client.balance(&merchant), 41_000_000_000_000);
+}
+
+#[test]
+fn test_five_person_remove_lost_member_needs_only_remaining_approvers() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|li| {
+        li.timestamp = 1_796_374_800;
+    });
+
+    let contract_id = env.register(FamilyVaultContract, ());
+    let client = FamilyVaultContractClient::new(&env, &contract_id);
+    let vault_id = BytesN::from_array(&env, &[70u8; 32]);
+    let issuer = Address::generate(&env);
+    let (sac_addr, _, _) = setup_fvnd_sac(&env, &issuer);
+
+    let m1 = Address::generate(&env);
+    let m2 = Address::generate(&env);
+    let m3 = Address::generate(&env);
+    let m4 = Address::generate(&env);
+    let lost_m5 = Address::generate(&env);
+
+    let mk = |addr: &Address, prim: bool, active: bool| MemberPermissions {
+        address: addr.clone(),
+        can_contribute: true,
+        can_request_spend: true,
+        can_approve: active,
+        can_emergency_spend: true,
+        is_primary_contributor: prim,
+        active,
+    };
+
+    client.initialize_vault(
+        &vault_id,
+        &m1,
+        &sac_addr,
+        &vec![
+            &env,
+            mk(&m1, true, true),
+            mk(&m2, false, true),
+            mk(&m3, false, true),
+            mk(&m4, false, true),
+            mk(&lost_m5, false, true),
+        ],
+        &default_rules(),
+        &vec![&env, true, true, true, true, false],
+    );
+
+    let p_rem = BytesN::from_array(&env, &[71u8; 32]);
+    let updated = vec![
+        &env,
+        mk(&m1, true, true),
+        mk(&m2, false, true),
+        mk(&m3, false, true),
+        mk(&m4, false, true),
+        mk(&lost_m5, false, false),
+    ];
+    let req_votes = client.propose_rule_update(
+        &vault_id,
+        &p_rem,
+        &m1,
+        &false,
+        &default_rules(),
+        &true,
+        &updated,
+        &false,
+        &vec![&env],
+        &false,
+        &vec![&env],
+    );
+    // 5 members: m1 (proposer) + lost_m5 (removed) excluded => only m2, m3, m4 (3 votes) needed!
+    assert_eq!(req_votes, 3);
+    assert_eq!(client.approve_rule_update(&vault_id, &p_rem, &m2), ProposalStatus::Pending);
+    assert_eq!(client.approve_rule_update(&vault_id, &p_rem, &m3), ProposalStatus::Pending);
+    assert_eq!(client.approve_rule_update(&vault_id, &p_rem, &m4), ProposalStatus::Approved);
+    client.execute_rule_update(&vault_id, &p_rem);
+    let st = client.get_vault_state(&vault_id);
+    assert!(!find_member(&st.members, &lost_m5).unwrap().active);
+}

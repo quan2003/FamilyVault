@@ -37,6 +37,7 @@ enum MemberStatus {
   ACTIVE
   PENDING_LEAVE
   LEFT
+  REMOVED
   SUSPENDED
 }
 
@@ -62,6 +63,7 @@ enum ProposalType {
   UPDATE_PERMISSIONS
   TRANSFER_PRIMARY_CONTRIBUTOR
   CONFIRM_LEAVE_VAULT
+  REMOVE_MEMBER
 }
 
 enum ProposalStatus {

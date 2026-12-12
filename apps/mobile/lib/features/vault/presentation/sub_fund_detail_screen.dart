@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,6 +13,7 @@ import '../../../core/widgets/fv_state_view.dart';
 import '../../../core/widgets/fv_status_badge.dart';
 import '../../../core/widgets/fv_sub_fund_card.dart';
 import '../../../core/widgets/fv_text_field.dart';
+import '../../../core/widgets/fv_thousands_formatter.dart';
 import '../data/vault_repository.dart';
 import '../domain/vault_models.dart';
 import 'vault_provider.dart';
@@ -70,7 +72,11 @@ class _SubFundDetailScreenState extends ConsumerState<SubFundDetailScreen> {
 
   Future<void> _editTarget(int? currentTarget) async {
     final ctrl = TextEditingController(
-      text: currentTarget != null ? currentTarget.toString() : '',
+      text: currentTarget != null
+          ? ThousandsSeparatorInputFormatter.formatDigits(
+              currentTarget.toString(),
+            )
+          : '',
     );
     final saved = await showDialog<bool>(
       context: context,
@@ -84,7 +90,11 @@ class _SubFundDetailScreenState extends ConsumerState<SubFundDetailScreen> {
           label: 'Mục tiêu số dư (VND)',
           controller: ctrl,
           keyboardType: TextInputType.number,
-          hintText: 'Ví dụ: 15000000',
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            ThousandsSeparatorInputFormatter(),
+          ],
+          hintText: 'Ví dụ: 15.000.000',
         ),
         actions: [
           TextButton(
@@ -99,14 +109,15 @@ class _SubFundDetailScreenState extends ConsumerState<SubFundDetailScreen> {
       ),
     );
 
-    if (saved == true && ctrl.text.trim().isNotEmpty) {
+    final rawTarget = ThousandsSeparatorInputFormatter.rawDigits(ctrl.text);
+    if (saved == true && rawTarget.isNotEmpty) {
       try {
         await ref
             .read(vaultRepositoryProvider)
             .updateSubFundTarget(
               vaultId: widget.vaultId,
               subFundId: widget.subFundId,
-              targetAmountVnd: ctrl.text.trim(),
+              targetAmountVnd: rawTarget,
             );
         await _load();
         await ref.read(vaultDashboardProvider.notifier).loadDashboard();
@@ -404,10 +415,14 @@ class _SubFundDetailScreenState extends ConsumerState<SubFundDetailScreen> {
               }),
             const SizedBox(height: 18),
             FvPrimaryButton(
-              label: 'Gửi yêu cầu chi từ quỹ này',
-              onPressed:
-                  (summary?.canRequestSpend == true ||
-                      summary?.canEmergencySpend == true)
+              label: (category == 'EMERGENCY' &&
+                      summary?.canEmergencySpend != true)
+                  ? 'Chỉ người được cấp quyền mới dùng quỹ Khẩn cấp'
+                  : 'Gửi yêu cầu chi từ quỹ này',
+              onPressed: (category == 'EMERGENCY'
+                      ? (summary?.canEmergencySpend == true)
+                      : (summary?.canRequestSpend == true ||
+                          summary?.canContribute == true))
                   ? () => context.push(
                       '/vault/${widget.vaultId}/spend/request?subFundId=${widget.subFundId}',
                     )

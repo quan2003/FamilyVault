@@ -244,7 +244,7 @@ export class MarketplaceService {
     const member = await this.prisma.vaultMember.findUnique({
       where: { vaultId_userId: { vaultId, userId } },
     });
-    if (!member || member.status !== 'ACTIVE' || !member.canRequestSpend) {
+    if (!member || member.status !== 'ACTIVE' || (!member.canRequestSpend && !member.canContribute)) {
       throw new ForbiddenException({
         code: 'CAN_REQUEST_SPEND_REQUIRED',
         message: 'Chỉ thành viên được cấp quyền yêu cầu chi tiêu mới được đặt mua sản phẩm y tế.',

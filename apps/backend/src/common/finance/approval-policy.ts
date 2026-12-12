@@ -41,6 +41,7 @@ export interface ApproverCandidate {
 export interface TierEvaluationInput {
   amountVnd: bigint;
   isEmergency: boolean;
+  requesterCanContribute?: boolean;
   rules: {
     perTxLimitVnd: bigint;
     familyMonthlyLimitVnd: bigint;
@@ -85,62 +86,31 @@ export function evaluateSpendTier(input: TierEvaluationInput): TierEvaluationRes
   const hasContributorApprover = activeApprovers.some((a) => a.canContribute);
 
   if (isEmergency) {
-    const withinPerTx = amountVnd <= rules.emergencyPerTxLimitVnd;
-    const withinMonthly =
-      emergencySpentThisMonthVnd + amountVnd <= rules.emergencyMonthlyLimitVnd;
-    if (withinPerTx && withinMonthly) {
-      return {
-        tier: ApprovalTier.EMERGENCY_AUTO,
-        needsApproval: false,
-        requiredApprovals: 0,
-        requiresContributorApproval: false,
-        isBlocked: false,
-        blockedReason: null,
-        eligibleApproverIds: [],
-      };
-    }
-
-    // Emergency over limit -> consensus of large spend (2/3 + >= 1 contributor)
-    if (eligibleIds.length === 0 || !hasContributorApprover) {
-      return {
-        tier: ApprovalTier.EMERGENCY_OVER_LIMIT,
-        needsApproval: true,
-        requiredApprovals: computeTwoThirdsQuorum(eligibleIds.length),
-        requiresContributorApproval: true,
-        isBlocked: true,
-        blockedReason:
-          eligibleIds.length === 0
-            ? 'Không có thành viên nào khác có quyền phê duyệt khoản chi khẩn cấp vượt hạn mức.'
-            : 'Thiếu ít nhất 1 thành viên vừa có quyền đóng góp vừa có quyền phê duyệt.',
-        eligibleApproverIds: eligibleIds,
-      };
-    }
-
+    // Members granted CAN_EMERGENCY_SPEND disburse immediately from Emergency Fund without approval voting.
     return {
-      tier: ApprovalTier.EMERGENCY_OVER_LIMIT,
-      needsApproval: true,
-      requiredApprovals: computeTwoThirdsQuorum(eligibleIds.length),
-      requiresContributorApproval: true,
+      tier: ApprovalTier.EMERGENCY_AUTO,
+      needsApproval: false,
+      requiredApprovals: 0,
+      requiresContributorApproval: false,
       isBlocked: false,
       blockedReason: null,
-      eligibleApproverIds: eligibleIds,
+      eligibleApproverIds: [],
     };
   }
+
+  const requiresContributor = !input.requesterCanContribute && hasContributorApprover;
 
   // Non-emergency Tiers 1..3
   if (amountVnd >= rules.largeSpendThresholdVnd) {
     const quorum = computeTwoThirdsQuorum(eligibleIds.length);
-    if (eligibleIds.length === 0 || !hasContributorApprover) {
+    if (eligibleIds.length === 0) {
       return {
         tier: ApprovalTier.CONSENSUS_2_OF_3,
         needsApproval: true,
         requiredApprovals: quorum,
-        requiresContributorApproval: true,
+        requiresContributorApproval: requiresContributor,
         isBlocked: true,
-        blockedReason:
-          eligibleIds.length === 0
-            ? 'Không có thành viên đủ quyền phê duyệt cho khoản chi lớn.'
-            : 'Khoản chi lớn bắt buộc ít nhất 1 thành viên có quyền đóng góp và phê duyệt.',
+        blockedReason: 'Không có thành viên khác có quyền phê duyệt cho khoản chi lớn.',
         eligibleApproverIds: eligibleIds,
       };
     }
@@ -148,7 +118,7 @@ export function evaluateSpendTier(input: TierEvaluationInput): TierEvaluationRes
       tier: ApprovalTier.CONSENSUS_2_OF_3,
       needsApproval: true,
       requiredApprovals: quorum,
-      requiresContributorApproval: true,
+      requiresContributorApproval: requiresContributor,
       isBlocked: false,
       blockedReason: null,
       eligibleApproverIds: eligibleIds,
@@ -175,15 +145,14 @@ export function evaluateSpendTier(input: TierEvaluationInput): TierEvaluationRes
   }
 
   // Tier 2: Exceeds per-tx or monthly limits while < largeSpendThresholdVnd
-  if (!hasContributorApprover) {
+  if (eligibleIds.length === 0) {
     return {
       tier: ApprovalTier.CONTRIBUTOR_REQUIRED,
       needsApproval: true,
       requiredApprovals: 1,
-      requiresContributorApproval: true,
+      requiresContributorApproval: requiresContributor,
       isBlocked: true,
-      blockedReason:
-        'Không có thành viên nào khác vừa có quyền đóng góp vừa có quyền phê duyệt.',
+      blockedReason: 'Không có thành viên nào khác có quyền phê duyệt.',
       eligibleApproverIds: eligibleIds,
     };
   }
@@ -192,7 +161,7 @@ export function evaluateSpendTier(input: TierEvaluationInput): TierEvaluationRes
     tier: ApprovalTier.CONTRIBUTOR_REQUIRED,
     needsApproval: true,
     requiredApprovals: 1,
-    requiresContributorApproval: true,
+    requiresContributorApproval: requiresContributor,
     isBlocked: false,
     blockedReason: null,
     eligibleApproverIds: eligibleIds,

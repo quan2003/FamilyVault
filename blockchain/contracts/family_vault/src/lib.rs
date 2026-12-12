@@ -282,8 +282,13 @@ impl FamilyVaultContract {
             if category != SubFundCategory::Emergency {
                 return Err(ContractError::NotEmergencySubFund);
             }
-        } else if !req_member.can_request_spend {
-            return Err(ContractError::UnauthorizedMember);
+        } else {
+            if category == SubFundCategory::Emergency && !req_member.can_emergency_spend {
+                return Err(ContractError::EmergencySpendForbidden);
+            }
+            if !req_member.can_request_spend && !req_member.can_contribute {
+                return Err(ContractError::UnauthorizedMember);
+            }
         }
 
         let now = env.ledger().timestamp();
@@ -308,20 +313,10 @@ impl FamilyVaultContract {
             return Err(ContractError::InsufficientAvailableBalance);
         }
 
-        let (tier, needs_voting, required_approvals, requires_contributor) = if is_emergency {
-            let next_emerg = counters
-                .emergency_spent_this_month
-                .checked_add(amount)
-                .ok_or(ContractError::ArithmeticOverflow)?;
-            if amount <= record.rules.emergency_per_tx_limit
-                && next_emerg <= record.rules.emergency_monthly_limit
-            {
-                (ApprovalTier::EmergencyAuto, false, 0u32, false)
-            } else {
-                (ApprovalTier::EmergencyOverLimit, true, 0u32, true)
-            }
+        let (tier, needs_voting, required_approvals, base_requires_contributor) = if is_emergency {
+            (ApprovalTier::EmergencyAuto, false, 0u32, false)
         } else if amount >= record.rules.large_spend_threshold {
-            (ApprovalTier::Consensus2Of3, true, 0u32, true)
+            (ApprovalTier::Consensus2Of3, true, 0u32, !req_member.can_contribute)
         } else {
             let next_family = counters
                 .family_spent_this_month
@@ -338,7 +333,7 @@ impl FamilyVaultContract {
             {
                 (ApprovalTier::AutoWithinLimit, false, 0u32, false)
             } else {
-                (ApprovalTier::ContributorRequired, true, 1u32, true)
+                (ApprovalTier::ContributorRequired, true, 1u32, !req_member.can_contribute)
             }
         };
 
@@ -418,12 +413,13 @@ impl FamilyVaultContract {
             return Ok(tier);
         }
 
-        // Tier 2 / 3 / 4B: snapshot eligible approvers, verify feasibility, and reserve balance
+        // Tier 2 / 3: snapshot eligible approvers, verify feasibility, and reserve balance
         let (eligible, contrib_count) =
             snapshot_eligible_approvers(&env, &record.members, &requester);
-        if eligible.is_empty() || (requires_contributor && contrib_count == 0) {
+        if eligible.is_empty() {
             return Err(ContractError::InsufficientApprovers);
         }
+        let requires_contributor = base_requires_contributor && contrib_count > 0;
 
         let computed_req = match tier {
             ApprovalTier::Consensus2Of3 | ApprovalTier::EmergencyOverLimit => {
@@ -1097,7 +1093,18 @@ impl FamilyVaultContract {
             }
         }
 
-        let (eligible, _) = snapshot_eligible_approvers(&env, &record.members, &proposer);
+        let (mut eligible, _) = snapshot_eligible_approvers(&env, &record.members, &proposer);
+        if has_members_update {
+            let mut filtered = Vec::new(&env);
+            for addr in eligible.iter() {
+                if let Some(updated_m) = find_member(&updated_members, &addr) {
+                    if updated_m.active {
+                        filtered.push_back(addr);
+                    }
+                }
+            }
+            eligible = filtered;
+        }
         if eligible.is_empty() {
             return Err(ContractError::InsufficientApprovers);
         }

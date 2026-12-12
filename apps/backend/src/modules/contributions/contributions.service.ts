@@ -218,8 +218,9 @@ export class ContributionsService {
       testAssetCode: 'FVND',
       testAssetAmountBaseUnits: testAssetBaseUnits.toString(),
       isSimulated: true,
+      lockedAtDeposit: true,
       disclaimer:
-        'Tỷ giá quy đổi, phí và luồng nạp tiền pháp định chỉ mang tính mô phỏng trong phạm vi Stellar Testnet.',
+        'Tỷ giá được chốt cố định tại thời điểm nạp tiền để quy đổi sang FVND (1 FVND = 1 đ). Số dư quỹ sau khi nạp không biến động theo thị trường.',
       quotedAt: quote.quotedAt,
       expiresAt: quote.expiresAt,
     };

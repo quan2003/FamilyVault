@@ -127,6 +127,39 @@ export async function applyRuleProposalInTx(params: {
       where: { vaultId_userId: { vaultId, userId: leaverUserId } },
       data: { status: 'LEFT', leftAt: new Date(), isPrimaryContributor: false, canApprove: false },
     });
+  } else if (prop.proposalType === 'REMOVE_MEMBER') {
+    shouldSyncMultisig = true;
+    const targetUserId = String(payload.targetUserId);
+    const successorUserId = payload.successorUserId ? String(payload.successorUserId) : null;
+    if (successorUserId) {
+      await tx.vaultMember.updateMany({
+        where: { vaultId, isPrimaryContributor: true },
+        data: { isPrimaryContributor: false },
+      });
+      await tx.vaultMember.update({
+        where: { vaultId_userId: { vaultId, userId: successorUserId } },
+        data: {
+          isPrimaryContributor: true,
+          canContribute: true,
+          canRequestSpend: true,
+          canApprove: true,
+          canManageMembers: true,
+        },
+      });
+    }
+    await tx.vaultMember.update({
+      where: { vaultId_userId: { vaultId, userId: targetUserId } },
+      data: {
+        status: 'REMOVED',
+        leftAt: new Date(),
+        isPrimaryContributor: false,
+        canContribute: false,
+        canRequestSpend: false,
+        canApprove: false,
+        canEmergencySpend: false,
+        canManageMembers: false,
+      },
+    });
   }
 
   await tx.ruleChangeProposal.update({

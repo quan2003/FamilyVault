@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/fv_colors.dart';
 import '../theme/fv_spacing.dart';
@@ -15,6 +16,7 @@ class FvTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.textInputAction,
+    this.inputFormatters,
     this.isValid = false,
     this.suffixIcon,
     this.validator,
@@ -29,6 +31,7 @@ class FvTextField extends StatelessWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
+  final List<TextInputFormatter>? inputFormatters;
   final bool isValid;
   final Widget? suffixIcon;
   final String? Function(String?)? validator;
@@ -52,6 +55,7 @@ class FvTextField extends StatelessWidget {
           obscureText: obscureText,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
+          inputFormatters: inputFormatters,
           validator: validator,
           onChanged: onChanged,
           style: const TextStyle(

@@ -86,7 +86,7 @@ describe('ApprovalPolicy (Phase 3 Integer Engine)', () => {
     expect(overSubFund.tier).toBe(ApprovalTier.CONTRIBUTOR_REQUIRED);
   });
 
-  it('evaluates emergency within limit vs over limit and blocks when missing contributor', () => {
+  it('disburses emergency immediately without voting and allows 2-person contributor large spends (>500k)', () => {
     const emergOk = evaluateSpendTier({
       amountVnd: 10_000_000n,
       isEmergency: true,
@@ -100,7 +100,7 @@ describe('ApprovalPolicy (Phase 3 Integer Engine)', () => {
     expect(emergOk.tier).toBe(ApprovalTier.EMERGENCY_AUTO);
     expect(emergOk.needsApproval).toBe(false);
 
-    const emergOver = evaluateSpendTier({
+    const emergEvenOverOldCap = evaluateSpendTier({
       amountVnd: 2_000_000n,
       isEmergency: true,
       rules: defaultRules,
@@ -110,10 +110,28 @@ describe('ApprovalPolicy (Phase 3 Integer Engine)', () => {
       emergencySpentThisMonthVnd: 9_000_000n,
       eligibleApprovers: approvers,
     });
-    expect(emergOver.tier).toBe(ApprovalTier.EMERGENCY_OVER_LIMIT);
-    expect(emergOver.requiredApprovals).toBe(2);
+    expect(emergEvenOverOldCap.tier).toBe(ApprovalTier.EMERGENCY_AUTO);
+    expect(emergEvenOverOldCap.needsApproval).toBe(false);
 
-    const noContrib = evaluateSpendTier({
+    // 2-person house: contributor requests > 500k (threshold 501k) -> remaining approver (mom) is 1, quorum=1, NOT blocked!
+    const twoPersonContributorBigSpend = evaluateSpendTier({
+      amountVnd: 600_000n,
+      isEmergency: false,
+      requesterCanContribute: true,
+      rules: { ...defaultRules, largeSpendThresholdVnd: 501_000n },
+      subFundMonthlyLimitVnd: null,
+      familySpentThisMonthVnd: 0n,
+      subFundSpentThisMonthVnd: 0n,
+      emergencySpentThisMonthVnd: 0n,
+      eligibleApprovers: [approvers[1]], // only mom (canApprove=true, canContribute=false)
+    });
+    expect(twoPersonContributorBigSpend.isBlocked).toBe(false);
+    expect(twoPersonContributorBigSpend.tier).toBe(ApprovalTier.CONSENSUS_2_OF_3);
+    expect(twoPersonContributorBigSpend.requiredApprovals).toBe(1);
+    expect(twoPersonContributorBigSpend.requiresContributorApproval).toBe(false);
+
+    // If no other approver exists at all, still blocked cleanly
+    const soloBlocked = evaluateSpendTier({
       amountVnd: 5_000_000n,
       isEmergency: false,
       rules: defaultRules,
@@ -121,9 +139,9 @@ describe('ApprovalPolicy (Phase 3 Integer Engine)', () => {
       familySpentThisMonthVnd: 0n,
       subFundSpentThisMonthVnd: 0n,
       emergencySpentThisMonthVnd: 0n,
-      eligibleApprovers: [approvers[1], approvers[2]],
+      eligibleApprovers: [],
     });
-    expect(noContrib.isBlocked).toBe(true);
+    expect(soloBlocked.isBlocked).toBe(true);
   });
 
   it('detects early rejection when contributor rejects or remaining votes < quorum', () => {

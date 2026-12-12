@@ -143,13 +143,13 @@ export class SpendService {
       if (!requesterMember.canEmergencySpend) {
         throw new ForbiddenException({
           code: 'EMERGENCY_SPEND_FORBIDDEN',
-          message: 'Bạn không được cấp quyền chi tiêu khẩn cấp (CAN_EMERGENCY_SPEND).',
+          message: 'Bạn không được cấp quyền sử dụng quỹ Khẩn cấp (CAN_EMERGENCY_SPEND).',
         });
       }
-    } else if (!requesterMember.canRequestSpend) {
+    } else if (!requesterMember.canRequestSpend && !requesterMember.canContribute) {
       throw new ForbiddenException({
         code: 'REQUEST_SPEND_FORBIDDEN',
-        message: 'Bạn không có quyền gửi yêu cầu chi tiêu (CAN_REQUEST_SPEND).',
+        message: 'Chỉ thành viên đóng góp hoặc người được cấp quyền mới có thể gửi yêu cầu chi tiêu.',
       });
     }
 
@@ -215,6 +215,12 @@ export class SpendService {
           message: 'Quỹ thành phần hiện đang tạm ẩn/ngừng kích hoạt.',
         });
       }
+      if (lockedSf.category === SubFundCategory.EMERGENCY && !requesterMember.canEmergencySpend) {
+        throw new ForbiddenException({
+          code: 'EMERGENCY_SPEND_FORBIDDEN',
+          message: 'Chỉ thành viên được cấp quyền Chi khẩn cấp mới có thể sử dụng quỹ Khẩn cấp.',
+        });
+      }
 
       const availableVnd = lockedSf.balanceVnd - lockedSf.lockedPendingVnd;
       if (availableVnd < amountVnd) {
@@ -250,6 +256,7 @@ export class SpendService {
       const evalRes = evaluateSpendTier({
         amountVnd,
         isEmergency,
+        requesterCanContribute: requesterMember.canContribute,
         rules,
         subFundMonthlyLimitVnd: lockedSf.monthlyLimitVnd,
         familySpentThisMonthVnd,

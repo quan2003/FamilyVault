@@ -12,6 +12,7 @@ import '../../../core/widgets/fv_buttons.dart';
 import '../../../core/widgets/fv_callout_box.dart';
 import '../../../core/widgets/fv_reauth_dialog.dart';
 import '../../../core/widgets/fv_state_view.dart';
+import '../../auth/presentation/auth_provider.dart';
 import '../../governance/data/governance_repository.dart';
 import '../data/vault_repository.dart';
 import '../domain/vault_models.dart';
@@ -308,9 +309,12 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
               ),
               const SizedBox(height: 8),
               SwitchListTile(
-                title: const Text('Quyền đóng góp vào quỹ'),
+                title: const Text('Quyền đóng góp vào quỹ (kèm đề xuất chi)'),
                 value: canContrib,
-                onChanged: (v) => setModal(() => canContrib = v),
+                onChanged: (v) => setModal(() {
+                  canContrib = v;
+                  if (v) canReq = true;
+                }),
               ),
               SwitchListTile(
                 title: const Text('Quyền gửi yêu cầu chi tiêu'),
@@ -337,6 +341,18 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
                 label: 'Gửi đề xuất đồng thuận 100%',
                 onPressed: () => Navigator.of(ctx).pop(true),
               ),
+              if (m.userId != ref.read(authProvider).user?.id) ...[
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop(false);
+                    _proposeRemoveMember(m);
+                  },
+                  style: TextButton.styleFrom(foregroundColor: FvColors.danger),
+                  icon: const Icon(Icons.person_remove_outlined, size: 18),
+                  label: const Text('Đề xuất xóa thành viên mất quyền truy cập'),
+                ),
+              ],
             ],
           ),
         ),
@@ -373,6 +389,120 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
             content: Text(
               'Đã gửi đề xuất thay đổi phân quyền lên Stellar Testnet.',
             ),
+          ),
+        );
+        context.push('/vault/${widget.vaultId}/rules');
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  Future<void> _proposeRemoveMember(VaultMemberItem target) async {
+    final currentUserId = ref.read(authProvider).user?.id;
+    final otherActive = _members
+        .where((x) => x.userId != target.userId)
+        .toList();
+    final hasOtherPrimary = otherActive.any((x) => x.isPrimaryContributor);
+    final reasonCtrl = TextEditingController(
+      text: 'Mất thiết bị và mã khôi phục, không thể truy cập tài khoản',
+    );
+    String? successorId = (!hasOtherPrimary && target.isPrimaryContributor)
+        ? (otherActive.where((x) => x.userId == currentUserId).firstOrNull?.userId ??
+            otherActive.firstOrNull?.userId)
+        : null;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: FvColors.surfaceCard,
+          title: Text('Xóa ${target.fullName} khỏi quỹ?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Quy tắc đồng thuận: Không tính người tạo yêu cầu và thành viên mất quyền truy cập — chỉ cần 100% thành viên có quyền duyệt còn lại đồng ý.',
+                  style: FvTypography.bodySecondary,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Lý do xóa thành viên',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (target.isPrimaryContributor && !hasOtherPrimary) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: successorId,
+                    decoration: const InputDecoration(
+                      labelText: 'Bàn giao Người đóng góp chính cho',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: otherActive
+                        .map(
+                          (x) => DropdownMenuItem(
+                            value: x.userId,
+                            child: Text(x.fullName),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => setLocal(() => successorId = v),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: FvColors.danger),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Gửi yêu cầu xóa'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    final reauth = await showPasswordReauthDialog(
+      context,
+      ref,
+      actionDescription:
+          'Xác nhận mật khẩu để gửi đề xuất xóa thành viên mất quyền truy cập.',
+    );
+    if (reauth == null || !mounted) return;
+
+    try {
+      await ref.read(governanceRepositoryProvider).proposeRuleChange(
+            vaultId: widget.vaultId,
+            proposalType: 'REMOVE_MEMBER',
+            summaryText: 'Xóa thành viên mất quyền truy cập: ${target.fullName}',
+            proposedPayload: {
+              'targetUserId': target.userId,
+              'reason': reason.isEmpty ? 'Mất quyền truy cập tài khoản' : reason,
+              'successorUserId': ?successorId,
+            },
+            reauthToken: reauth,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã gửi đề xuất xóa thành viên lên Quy tắc & Đồng thuận.'),
           ),
         );
         context.push('/vault/${widget.vaultId}/rules');

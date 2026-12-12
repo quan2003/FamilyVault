@@ -92,8 +92,11 @@ class _InviteMembersScreenState extends ConsumerState<InviteMembersScreen> {
               children: [
                 CheckboxListTile(
                   value: canContrib,
-                  title: const Text('Đóng góp'),
-                  onChanged: (v) => setLocal(() => canContrib = v ?? false),
+                  title: const Text('Đóng góp (kèm quyền đề xuất chi)'),
+                  onChanged: (v) => setLocal(() {
+                    canContrib = v ?? false;
+                    if (canContrib) canReq = true;
+                  }),
                 ),
                 CheckboxListTile(
                   value: canReq,

@@ -8,6 +8,7 @@ import 'package:family_vault/core/providers/app_preferences_provider.dart';
 import 'package:family_vault/core/theme/fv_theme.dart';
 import 'package:family_vault/core/widgets/fv_money_text.dart';
 import 'package:family_vault/core/widgets/fv_sub_fund_card.dart';
+import 'package:family_vault/core/widgets/fv_thousands_formatter.dart';
 import 'package:family_vault/features/auth/domain/auth_models.dart';
 import 'package:family_vault/features/auth/presentation/account_recovery_screen.dart';
 import 'package:family_vault/features/auth/presentation/auth_provider.dart';
@@ -726,4 +727,18 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('ThousandsSeparatorInputFormatter formats 400000 -> 400.000 and parses back', () {
+    final fmt = ThousandsSeparatorInputFormatter();
+    final res = fmt.formatEditUpdate(
+      const TextEditingValue(text: ''),
+      const TextEditingValue(
+        text: '400000',
+        selection: TextSelection.collapsed(offset: 6),
+      ),
+    );
+    expect(res.text, '400.000');
+    expect(ThousandsSeparatorInputFormatter.parseInt(res.text), 400000);
+    expect(ThousandsSeparatorInputFormatter.rawDigits('12.500.000'), '12500000');
+  });
 }

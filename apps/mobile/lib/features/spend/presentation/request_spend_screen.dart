@@ -15,6 +15,7 @@ import '../../../core/widgets/fv_money_text.dart';
 import '../../../core/widgets/fv_reauth_dialog.dart';
 import '../../../core/widgets/fv_status_badge.dart';
 import '../../../core/widgets/fv_technical_details_accordion.dart';
+import '../../../core/widgets/fv_thousands_formatter.dart';
 import '../../vault/domain/vault_models.dart';
 import '../../vault/presentation/vault_provider.dart';
 import '../data/spend_repository.dart';
@@ -61,17 +62,10 @@ class _RequestSpendScreenState extends ConsumerState<RequestSpendScreen> {
     final rules = summary.rules;
     if (rules == null || amount <= 0) return '';
     if (_isEmergency) {
-      final overTx = amount > rules.emergencyPerTxLimitVnd;
-      final overMonth =
-          summary.emergencySpentThisMonthVnd + amount >
-          rules.emergencyMonthlyLimitVnd;
-      if (!overTx && !overMonth) {
-        return 'Chi khẩn cấp trong hạn mức -> giải ngân ngay từ quỹ Khẩn cấp và thông báo toàn gia đình.';
-      }
-      return 'Vượt hạn mức khẩn cấp -> chuyển sang đồng thuận khoản chi lớn (2/3 + người đóng góp).';
+      return 'Chi khẩn cấp (đã cấp quyền) -> giải ngân ngay từ quỹ Khẩn cấp không cần qua cơ chế phê duyệt và thông báo cho cả gia đình.';
     }
     if (amount >= rules.largeSpendThresholdVnd) {
-      return 'Khoản chi lớn (>= ${FvMoneyText.formatVnd(rules.largeSpendThresholdVnd)}) -> cần đồng thuận 2/3 & ít nhất 1 người đóng góp.';
+      return 'Khoản chi lớn (>= ${FvMoneyText.formatVnd(rules.largeSpendThresholdVnd)}) -> áp dụng đồng thuận 2/3 thành viên duyệt (không tính người tạo yêu cầu).';
     }
     final overTx = amount > rules.perTxLimitVnd;
     final overMonth =
@@ -79,7 +73,7 @@ class _RequestSpendScreenState extends ConsumerState<RequestSpendScreen> {
     if (!overTx && !overMonth) {
       return 'Trong hạn mức (${FvMoneyText.formatVnd(rules.perTxLimitVnd)}/lần) -> tự động duyệt & giải ngân ngay nếu quỹ thành phần còn hạn mức.';
     }
-    return 'Vượt hạn mức thường/tháng -> cần ít nhất 1 người đóng góp có quyền duyệt đồng ý.';
+    return 'Vượt hạn mức thường/tháng -> cần ít nhất 1 thành viên có quyền duyệt (ưu tiên người đóng góp nếu có).';
   }
 
   Future<void> _pickReceipt() async {
@@ -97,7 +91,7 @@ class _RequestSpendScreenState extends ConsumerState<RequestSpendScreen> {
   Future<void> _submit(VaultSummary summary) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final amount = int.tryParse(_amountCtrl.text.trim()) ?? 0;
+    final amount = ThousandsSeparatorInputFormatter.parseInt(_amountCtrl.text);
     if (amount <= 0) return;
 
     final needsReauth =
@@ -169,7 +163,11 @@ class _RequestSpendScreenState extends ConsumerState<RequestSpendScreen> {
   @override
   Widget build(BuildContext context) {
     final summary = ref.watch(vaultDashboardProvider).summary;
-    final activeFunds = summary?.activeSubFunds ?? const <SubFundSummary>[];
+    final allActiveFunds = summary?.activeSubFunds ?? const <SubFundSummary>[];
+    final canEmerg = summary?.canEmergencySpend == true;
+    final activeFunds = canEmerg
+        ? allActiveFunds
+        : allActiveFunds.where((s) => s.category != 'EMERGENCY').toList();
 
     if (_selectedSubFundId == null && activeFunds.isNotEmpty) {
       final match = activeFunds
@@ -180,13 +178,13 @@ class _RequestSpendScreenState extends ConsumerState<RequestSpendScreen> {
           : activeFunds.first.id;
     }
 
-    final emergencyFund = activeFunds
+    final emergencyFund = allActiveFunds
         .where((s) => s.category == 'EMERGENCY')
         .toList();
     final selectedFund = _isEmergency
         ? (emergencyFund.isNotEmpty ? emergencyFund.first : null)
         : activeFunds.where((s) => s.id == _selectedSubFundId).firstOrNull;
-    final typedAmount = int.tryParse(_amountCtrl.text.trim()) ?? 0;
+    final typedAmount = ThousandsSeparatorInputFormatter.parseInt(_amountCtrl.text);
 
     return Scaffold(
       backgroundColor: FvColors.bgCanvas,
@@ -296,17 +294,20 @@ class _RequestSpendScreenState extends ConsumerState<RequestSpendScreen> {
                     TextFormField(
                       controller: _amountCtrl,
                       keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        ThousandsSeparatorInputFormatter(),
+                      ],
                       decoration: const InputDecoration(
                         labelText: 'Số tiền chi (VND)',
-                        hintText: 'Ví dụ: 500000',
+                        hintText: 'Ví dụ: 400.000',
                         border: OutlineInputBorder(),
                         filled: true,
                         fillColor: Colors.white,
                       ),
                       onChanged: (_) => setState(() {}),
                       validator: (v) {
-                        final val = int.tryParse((v ?? '').trim()) ?? 0;
+                        final val = ThousandsSeparatorInputFormatter.parseInt(v ?? '');
                         if (val <= 0) return 'Số tiền phải lớn hơn 0 VND.';
                         if (selectedFund != null &&
                             val > selectedFund.availableBalanceVnd) {

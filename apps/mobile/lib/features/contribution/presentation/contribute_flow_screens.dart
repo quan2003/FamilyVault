@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -13,6 +14,7 @@ import '../../../core/widgets/fv_money_text.dart';
 import '../../../core/widgets/fv_state_view.dart';
 import '../../../core/widgets/fv_sub_fund_card.dart';
 import '../../../core/widgets/fv_technical_details_accordion.dart';
+import '../../../core/widgets/fv_thousands_formatter.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../../vault/domain/vault_models.dart';
 import '../../vault/presentation/vault_provider.dart';
@@ -33,7 +35,7 @@ class ContributeFlowScreen extends ConsumerStatefulWidget {
 class _ContributeFlowScreenState extends ConsumerState<ContributeFlowScreen> {
   int _step = 1; // 1, 2, 3, 4 (Success)
   String _currency = 'JPY';
-  final _amountCtrl = TextEditingController(text: '25000');
+  final _amountCtrl = TextEditingController(text: '25.000');
 
   bool _loadingQuote = false;
   FxQuoteModel? _quote;
@@ -123,12 +125,12 @@ class _ContributeFlowScreenState extends ConsumerState<ContributeFlowScreen> {
   String _formatQuickLabel(int val) {
     switch (_currency) {
       case 'USD':
-        return '\$$val';
+        return '\$${ThousandsSeparatorInputFormatter.formatDigits(val.toString())}';
       case 'VND':
         return '${val ~/ 1000000}tr đ';
       case 'JPY':
       default:
-        return '$val ¥';
+        return '${ThousandsSeparatorInputFormatter.formatDigits(val.toString())} ¥';
     }
   }
 
@@ -314,7 +316,9 @@ class _ContributeFlowScreenState extends ConsumerState<ContributeFlowScreen> {
           onSelectionChanged: (s) {
             setState(() {
               _currency = s.first;
-              _amountCtrl.text = _quickAmounts[1].toString();
+              _amountCtrl.text = ThousandsSeparatorInputFormatter.formatDigits(
+                _quickAmounts[1].toString(),
+              );
             });
             _fetchQuote();
           },
@@ -335,6 +339,10 @@ class _ContributeFlowScreenState extends ConsumerState<ContributeFlowScreen> {
               TextField(
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorInputFormatter(),
+                ],
                 onChanged: (_) => _fetchQuote(),
                 style: const TextStyle(
                   fontSize: 28,
@@ -365,11 +373,11 @@ class _ContributeFlowScreenState extends ConsumerState<ContributeFlowScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Tỷ giá mô phỏng: 1 $_currency = ${_quote!.fxRate} đ • Phí: ${FvMoneyText.formatVnd(_quote!.feeAmountVnd)}',
+                  'Tỷ giá chốt lúc nạp: 1 $_currency = ${ThousandsSeparatorInputFormatter.formatDigits(_quote!.fxRate.split('.').first)} đ • Phí: ${FvMoneyText.formatVnd(_quote!.feeAmountVnd)}',
                   style: FvTypography.bodySecondary.copyWith(fontSize: 13),
                 ),
                 Text(
-                  'Hiệu lực tới: ${_quote!.expiresAt.toLocal().toString().substring(11, 19)}',
+                  'Chốt cố định khi xác nhận nạp • Hiệu lực báo giá tới: ${_quote!.expiresAt.toLocal().toString().substring(11, 19)}',
                   style: FvTypography.bodySecondary.copyWith(fontSize: 12),
                 ),
               ],
@@ -387,7 +395,10 @@ class _ContributeFlowScreenState extends ConsumerState<ContributeFlowScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: OutlinedButton(
                       onPressed: () {
-                        _amountCtrl.text = amt.toString();
+                        _amountCtrl.text =
+                            ThousandsSeparatorInputFormatter.formatDigits(
+                          amt.toString(),
+                        );
                         _fetchQuote();
                       },
                       style: OutlinedButton.styleFrom(
@@ -407,8 +418,8 @@ class _ContributeFlowScreenState extends ConsumerState<ContributeFlowScreen> {
         ),
         const SizedBox(height: 14),
         const FvCalloutBox(
-          icon: Icons.info_outline,
-          message: 'Tỷ giá và nạp tiền pháp định được mô phỏng cho mục đích thử nghiệm. Giao dịch tài sản FVND sẽ ghi nhận thật trên Stellar Testnet.',
+          icon: Icons.lock_clock_outlined,
+          message: 'Tỷ giá được chốt cố định ngay tại thời điểm bạn nạp tiền (1 FVND = 1 đ). Số dư quỹ sau khi nạp giữ nguyên giá trị VND, không biến động theo thị trường.',
         ),
         const SizedBox(height: 20),
         FvPrimaryButton(

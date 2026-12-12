@@ -11,6 +11,7 @@ import '../../../core/widgets/fv_callout_box.dart';
 import '../../../core/widgets/fv_money_text.dart';
 import '../../../core/widgets/fv_state_view.dart';
 import '../../../core/widgets/fv_status_badge.dart';
+import '../../../core/widgets/fv_thousands_formatter.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../../vault/domain/vault_models.dart';
 import '../../vault/presentation/vault_provider.dart';
@@ -77,7 +78,7 @@ class _TransferFundsScreenState extends ConsumerState<TransferFundsScreen> {
   }
 
   Future<void> _proposeTransfer() async {
-    final amount = int.tryParse(_amountCtrl.text.trim()) ?? 0;
+    final amount = ThousandsSeparatorInputFormatter.parseInt(_amountCtrl.text);
     if (_fromId == null || _toId == null || _fromId == _toId) {
       setState(() => _errorMsg = 'Quỹ nguồn và quỹ đích phải khác nhau.');
       return;
@@ -219,9 +220,13 @@ class _TransferFundsScreenState extends ConsumerState<TransferFundsScreen> {
               TextField(
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorInputFormatter(),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Số tiền điều chuyển (VND)',
+                  hintText: 'Ví dụ: 400.000',
                   border: OutlineInputBorder(),
                   filled: true,
                   fillColor: Colors.white,

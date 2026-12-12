@@ -12,6 +12,7 @@ import '../../../core/widgets/fv_money_text.dart';
 import '../../../core/widgets/fv_reauth_dialog.dart';
 import '../../../core/widgets/fv_state_view.dart';
 import '../../../core/widgets/fv_status_badge.dart';
+import '../../../core/widgets/fv_thousands_formatter.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../../vault/domain/vault_models.dart';
 import '../../vault/presentation/vault_provider.dart';
@@ -65,15 +66,17 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
   }
 
   Future<void> _proposeEditLimits(Map<String, dynamic> rules) async {
-    final perTxCtrl = TextEditingController(text: '${rules['perTxLimitVnd']}');
+    final perTxCtrl = TextEditingController(
+      text: ThousandsSeparatorInputFormatter.formatDigits('${rules['perTxLimitVnd']}'),
+    );
     final famMonthCtrl = TextEditingController(
-      text: '${rules['familyMonthlyLimitVnd']}',
+      text: ThousandsSeparatorInputFormatter.formatDigits('${rules['familyMonthlyLimitVnd']}'),
     );
     final largeCtrl = TextEditingController(
-      text: '${rules['largeSpendThresholdVnd']}',
+      text: ThousandsSeparatorInputFormatter.formatDigits('${rules['largeSpendThresholdVnd']}'),
     );
     final emergPerTxCtrl = TextEditingController(
-      text: '${rules['emergencyPerTxLimitVnd']}',
+      text: ThousandsSeparatorInputFormatter.formatDigits('${rules['emergencyPerTxLimitVnd']}'),
     );
 
     final ok = await showDialog<bool>(
@@ -87,7 +90,10 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
               TextField(
                 controller: perTxCtrl,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorInputFormatter(),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Chi thường tối đa/lần (VND)',
                 ),
@@ -96,7 +102,10 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
               TextField(
                 controller: famMonthCtrl,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorInputFormatter(),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Hạn mức tháng gia đình (VND)',
                 ),
@@ -105,7 +114,10 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
               TextField(
                 controller: largeCtrl,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorInputFormatter(),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Ngưỡng chi lớn 2/3 (VND)',
                 ),
@@ -114,7 +126,10 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
               TextField(
                 controller: emergPerTxCtrl,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorInputFormatter(),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Chi khẩn cấp/lần (VND)',
                 ),
@@ -134,6 +149,14 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
         ],
       ),
     );
+    final nextPerTx = ThousandsSeparatorInputFormatter.rawDigits(perTxCtrl.text);
+    final nextFamMonth = ThousandsSeparatorInputFormatter.rawDigits(famMonthCtrl.text);
+    final nextLarge = ThousandsSeparatorInputFormatter.rawDigits(largeCtrl.text);
+    final nextEmergPerTx = ThousandsSeparatorInputFormatter.rawDigits(emergPerTxCtrl.text);
+    perTxCtrl.dispose();
+    famMonthCtrl.dispose();
+    largeCtrl.dispose();
+    emergPerTxCtrl.dispose();
     if (ok != true || !mounted) return;
 
     final reauth = await showPasswordReauthDialog(
@@ -152,10 +175,166 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
             proposalType: 'UPDATE_LIMITS',
             summaryText: 'Cập nhật hạn mức chi tiêu gia đình',
             proposedPayload: {
-              'perTxLimitVnd': perTxCtrl.text.trim(),
-              'familyMonthlyLimitVnd': famMonthCtrl.text.trim(),
-              'largeSpendThresholdVnd': largeCtrl.text.trim(),
-              'emergencyPerTxLimitVnd': emergPerTxCtrl.text.trim(),
+              'perTxLimitVnd': nextPerTx,
+              'familyMonthlyLimitVnd': nextFamMonth,
+              'largeSpendThresholdVnd': nextLarge,
+              'emergencyPerTxLimitVnd': nextEmergPerTx,
+            },
+            reauthToken: reauth,
+          );
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
+  Future<void> _proposeRemoveMember(List<dynamic> membersRaw) async {
+    final currentUserId = ref.read(authProvider).user?.id;
+    final candidates = membersRaw
+        .cast<Map<String, dynamic>>()
+        .where((m) => m['userId'] != currentUserId)
+        .toList();
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không có thành viên khác để xóa.')),
+      );
+      return;
+    }
+
+    String selectedTargetId = candidates.first['userId'] as String;
+    String? successorId;
+    final reasonCtrl = TextEditingController(
+      text: 'Mất điện thoại và mã khôi phục, không thể khôi phục quyền truy cập',
+    );
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final target = candidates.firstWhere((c) => c['userId'] == selectedTargetId);
+          final targetIsPrimary = target['isPrimaryContributor'] == true;
+          final remaining = membersRaw
+              .cast<Map<String, dynamic>>()
+              .where((m) => m['userId'] != selectedTargetId)
+              .toList();
+          final hasOtherPrimary = remaining.any((m) => m['isPrimaryContributor'] == true);
+          if (targetIsPrimary && !hasOtherPrimary && successorId == null) {
+            successorId = remaining
+                .where((m) => m['userId'] == currentUserId)
+                .firstOrNull?['userId'] as String? ??
+                remaining.firstOrNull?['userId'] as String?;
+          }
+
+          return AlertDialog(
+            backgroundColor: FvColors.surfaceCard,
+            title: const Text('Xóa thành viên mất quyền truy cập'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Không tính người tạo đề xuất và thành viên mất quyền — cần 100% các thành viên duyệt còn lại đồng ý.',
+                    style: FvTypography.bodySecondary,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedTargetId,
+                    decoration: const InputDecoration(
+                      labelText: 'Chọn thành viên mất quyền',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: candidates
+                        .map(
+                          (m) => DropdownMenuItem(
+                            value: m['userId'] as String,
+                            child: Text('${m['fullName']} (${m['displayRole']})'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setLocal(() {
+                          selectedTargetId = v;
+                          successorId = null;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: reasonCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Lý do xóa thành viên',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (targetIsPrimary && !hasOtherPrimary) ...[
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: successorId,
+                      decoration: const InputDecoration(
+                        labelText: 'Bàn giao Người đóng góp chính cho',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: remaining
+                          .map(
+                            (m) => DropdownMenuItem(
+                              value: m['userId'] as String,
+                              child: Text(m['fullName'] as String),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) => setLocal(() => successorId = v),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: FvColors.danger),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Gửi đề xuất xóa'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    final targetName =
+        candidates.firstWhere((c) => c['userId'] == selectedTargetId)['fullName'];
+    final reauth = await showPasswordReauthDialog(
+      context,
+      ref,
+      actionDescription: 'Xác thực mật khẩu để gửi yêu cầu xóa $targetName khỏi quỹ.',
+    );
+    if (reauth == null || !mounted) return;
+
+    setState(() => _acting = true);
+    try {
+      await ref.read(governanceRepositoryProvider).proposeRuleChange(
+            vaultId: widget.vaultId,
+            proposalType: 'REMOVE_MEMBER',
+            summaryText: 'Xóa thành viên mất quyền truy cập: $targetName',
+            proposedPayload: {
+              'targetUserId': selectedTargetId,
+              'reason': reason.isEmpty ? 'Mất quyền truy cập tài khoản' : reason,
+              'successorUserId': ?successorId,
             },
             reauthToken: reauth,
           );
@@ -270,21 +449,37 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
                   const SizedBox(height: 14),
                   _buildRulesCard(data['rules'] as Map<String, dynamic>),
                   const SizedBox(height: 12),
+                  FvPrimaryButton(
+                    label: 'Đề xuất sửa hạn mức',
+                    isLoading: _acting,
+                    onPressed: () => _proposeEditLimits(
+                      data['rules'] as Map<String, dynamic>,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
-                        child: FvPrimaryButton(
-                          label: 'Đề xuất sửa hạn mức',
-                          isLoading: _acting,
-                          onPressed: () => _proposeEditLimits(
-                            data['rules'] as Map<String, dynamic>,
+                        child: OutlinedButton.icon(
+                          onPressed: _acting
+                              ? null
+                              : () => _proposeRemoveMember(
+                                  (data['members'] as List<dynamic>?) ?? [],
+                                ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: FvColors.danger,
+                            side: const BorderSide(color: FvColors.danger),
                           ),
+                          icon: const Icon(Icons.person_remove_outlined, size: 18),
+                          label: const Text('Xóa TV mất quyền'),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      OutlinedButton(
-                        onPressed: _acting ? null : _proposeLeave,
-                        child: const Text('Rời quỹ'),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _acting ? null : _proposeLeave,
+                          child: const Text('Rời quỹ'),
+                        ),
                       ),
                     ],
                   ),
@@ -303,6 +498,17 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
                             .map((e) => e.toString())
                             .toList();
                     final votes = (p['votes'] as List<dynamic>?) ?? [];
+                    final changeDetails =
+                        ((p['changeDetails'] as List<dynamic>?) ?? [])
+                            .map((e) => e.toString())
+                            .toList();
+                    final pendingNames =
+                        ((p['pendingApproverNames'] as List<dynamic>?) ?? [])
+                            .map((e) => e.toString())
+                            .toList();
+                    final typeLabel =
+                        (p['proposalTypeLabel'] as String?) ??
+                        (p['proposalType'] as String);
                     final voted = votes.any(
                       (v) =>
                           (v as Map<String, dynamic>)['voterUserId'] ==
@@ -347,9 +553,73 @@ class _FamilyRulesScreenState extends ConsumerState<FamilyRulesScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Loại: ${p['proposalType']} • Người đề xuất: ${p['proposerName']} • v${p['rulesVersion']}',
+                            '$typeLabel • Người đề xuất: ${p['proposerName']} • v${p['rulesVersion']}',
                             style: FvTypography.bodySecondary,
                           ),
+                          if (changeDetails.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: FvColors.surfaceSubtle,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: FvColors.borderDefault,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Chi tiết thay đổi:',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: FvColors.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ...changeDetails.map(
+                                    (line) => Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(
+                                        '• $line',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: FvColors.textPrimary,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (votes.isNotEmpty ||
+                              (status == 'PENDING' && pendingNames.isNotEmpty)) ...[
+                            const SizedBox(height: 8),
+                            if (votes.isNotEmpty)
+                              Text(
+                                'Đã biểu quyết: ${votes.map((v) {
+                                  final vm = v as Map<String, dynamic>;
+                                  final okVote = vm['decision'] == 'APPROVE';
+                                  return '${vm['voterName']} (${okVote ? 'Đồng ý' : 'Từ chối'})';
+                                }).join(', ')}',
+                                style: FvTypography.bodySecondary.copyWith(
+                                  fontSize: 12,
+                                ),
+                              ),
+                            if (status == 'PENDING' && pendingNames.isNotEmpty)
+                              Text(
+                                'Đang chờ đồng ý: ${pendingNames.join(', ')}',
+                                style: FvTypography.bodySecondary.copyWith(
+                                  fontSize: 12,
+                                  color: FvColors.warning,
+                                ),
+                              ),
+                          ],
                           if (canVote) ...[
                             const SizedBox(height: 10),
                             Row(
