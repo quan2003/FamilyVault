@@ -63,9 +63,9 @@ async function ensureCustodialKey(ownerType: 'USER' | 'VAULT', ownerId: string, 
 }
 
 async function main() {
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
     throw new Error(
-      'SECURITY GUARD: Refusing to seed synthetic demo credentials when NODE_ENV=production.',
+      'SECURITY GUARD: Refusing to seed synthetic demo credentials when NODE_ENV=production unless ALLOW_DEMO_SEED=true.',
     );
   }
 
